@@ -105,9 +105,18 @@ ENGINE_TOOLS: List[Dict[str, Any]] = [
                     },
                     "output_format": {
                         "type": "string",
-                        "enum": ["png", "jpg"],
+                        "enum": ["png", "jpg", "svg"],
                         "description": "Image file format",
                         "default": "png"
+                    },
+                    "provider": {
+                        "type": "string",
+                        "enum": ["flux", "dalle", "comfy", "local", "public", "recraft"],
+                        "description": "Optional visual diffusion backend"
+                    },
+                    "enable_web_grounding": {
+                        "type": "boolean",
+                        "description": "Auto-search and learn visual traits for named characters/topics"
                     }
                 },
                 "required": ["prompt"]

@@ -163,6 +163,8 @@ class EngineDispatcher:
             aspect_ratio=validated.aspect_ratio,
             style=validated.style,
             output_format=validated.output_format,
+            provider=validated.provider,
+            enable_web_grounding=validated.enable_web_grounding,
         )
 
         v_img = OutputValidator.validate_file(result.file_path)

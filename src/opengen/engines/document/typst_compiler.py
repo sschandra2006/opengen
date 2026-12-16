@@ -20,14 +20,20 @@ class TypstCompiler:
     """Compiles modern publication-grade documents via Typst."""
 
     @classmethod
+    def _resolve_typst_bin(cls) -> Optional[str]:
+        """Resolve native typst CLI via ToolchainBootstrapper (PATH or local bin)."""
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+        return ToolchainBootstrapper.resolve_binary("typst")
+
+    @classmethod
     def is_typst_cli_installed(cls) -> bool:
-        """Checks if the native typst binary is present in system PATH."""
-        return shutil.which("typst") is not None
+        """Checks if the native typst binary is present in PATH or OpenGen bin dir."""
+        return cls._resolve_typst_bin() is not None
 
     @staticmethod
     def _typst_escape(val: Any) -> str:
         s = str(val or "")
-        for ch in ("\\", "#", "[", "]", "*", "_"):
+        for ch in ("\\", "#", "[", "]", "*", "_", "$"):
             s = s.replace(ch, f"\\{ch}")
         return s.replace('"', '\\"')
 
@@ -57,30 +63,39 @@ class TypstCompiler:
         p_border = brand.colorPalette.borderSubtle if brand else "#cbd5e1"
         p_success = brand.colorPalette.accentSuccess if brand else "#10b981"
 
-        # Build Typst Bento Stat Cards Grid
+        # Build Typst Bento Stat Cards Grid (wrapped in content blocks [...] for Typst #grid code mode)
         bento_cards_typst = []
         for m in metrics:
-            lbl = m.get("label", "").upper()
-            val = m.get("value", "")
-            trend = m.get("trend", "")
-            card_markup = f"""
-            #rect(
-              fill: rgb("{p_surface}"),
-              inset: 14pt,
-              radius: 8pt,
-              stroke: 0.5pt + rgb("{p_border}"),
-              width: 100%
-            )[
-              #text(9pt, weight: "bold", fill: rgb("#64748b"))[{lbl}] \\
-              #v(4pt)
-              #text(22pt, weight: "bold", fill: rgb("{p_primary}"))[{val}] \\
-              #v(2pt)
-              #text(9pt, fill: rgb("{p_success}"))[{trend}]
-            ]
-            """
+            lbl = esc(str(m.get("label", "")).upper())
+            val = esc(m.get("value", ""))
+            trend = esc(m.get("trend", ""))
+            card_markup = f"""[
+              #rect(
+                fill: rgb("{p_surface}"),
+                inset: 14pt,
+                radius: 8pt,
+                stroke: 0.5pt + rgb("{p_border}"),
+                width: 100%
+              )[
+                #text(9pt, weight: "bold", fill: rgb("#64748b"))[{lbl}] \\
+                #v(4pt)
+                #text(22pt, weight: "bold", fill: rgb("{p_primary}"))[{val}] \\
+                #v(2pt)
+                #text(9pt, fill: rgb("{p_success}"))[{trend}]
+              ]
+            ],"""
             bento_cards_typst.append(card_markup)
 
-        cards_body = "\n".join(bento_cards_typst) if bento_cards_typst else ""
+        cards_section = ""
+        if bento_cards_typst:
+            cols_spec = ", ".join(["1fr"] * min(3, len(bento_cards_typst)))
+            cards_body = "\n".join(bento_cards_typst)
+            cards_section = f"""// Executive Bento Stat Card Grid
+        #grid(
+          columns: ({cols_spec}),
+          gutter: 1.0cm,
+          {cards_body}
+        )"""
 
         # Build Modern Borderless Financial Table
         table_typst = ""
@@ -102,12 +117,17 @@ class TypstCompiler:
               [#text(9pt, weight: "bold", fill: rgb("#475569"))[Status]],
             """
             for row in financial_rows:
+                seg = esc(row.get("segment", ""))
+                q1 = esc(row.get("q1", ""))
+                q2 = esc(row.get("q2", ""))
+                delta = esc(row.get("delta", ""))
+                status = esc(row.get("status", "Strong"))
                 table_typst += f"""
-                [#text(9.5pt, weight: "medium")[{row.get('segment', '')}]],
-                [#text(9.5pt, font: "JetBrains Mono")[{row.get('q1', '')}]],
-                [#text(9.5pt, font: "JetBrains Mono")[{row.get('q2', '')}]],
-                [#text(9.5pt, fill: rgb("{p_success}"))[{row.get('delta', '')}]],
-                [#text(9.0pt, weight: "bold", fill: rgb("{p_primary}"))[[{row.get('status', 'Strong')}]]],
+                [#text(9.5pt, weight: "medium")[{seg}]],
+                [#text(9.5pt, font: "JetBrains Mono")[{q1}]],
+                [#text(9.5pt, font: "JetBrains Mono")[{q2}]],
+                [#text(9.5pt, fill: rgb("{p_success}"))[{delta}]],
+                [#text(9.0pt, weight: "bold", fill: rgb("{p_primary}"))[{status}]],
                 """
             table_typst += "\n)"
 
@@ -116,14 +136,16 @@ class TypstCompiler:
         if findings:
             findings_typst = "\n== Key Operational Observations\n"
             for f in findings:
-                findings_typst += f"- *{f.get('title', '')}:* {f.get('detail', '')}\n"
+                f_title = esc(f.get("title", ""))
+                f_detail = esc(f.get("detail", f.get("desc", "")))
+                findings_typst += f"- *{f_title}:* {f_detail}\n"
 
         typst_source = f"""
         // OpenGen Swiss Editorial Typst Template
         #set page(
           paper: "a4",
           margin: (x: 2.5cm, top: 2.8cm, bottom: 2.5cm),
-          header: locate(loc => [
+          header: context [
             #text(8.5pt, fill: rgb("#94a3b8"))[
               {brand_name} — Strategic Architecture & Executive Review
               #h(1fr)
@@ -131,16 +153,16 @@ class TypstCompiler:
             ]
             #v(0.2cm)
             #line(length: 100%, stroke: 0.5pt + rgb("#e2e8f0"))
-          ]),
-          footer: locate(loc => [
+          ],
+          footer: context [
             #line(length: 100%, stroke: 0.5pt + rgb("#e2e8f0"))
             #v(0.2cm)
             #text(8.5pt, fill: rgb("#94a3b8"))[
               Confidential — OpenGen Engine 1 Typst Typesetting
               #h(1fr)
-              Page #counter(page).display() of #counter(page).final(loc).at(0)
+              Page #counter(page).display() of #counter(page).final().at(0)
             ]
-          ])
+          ]
         )
 
         // Major Third Typographic Scale (1.25 Ratio)
@@ -166,12 +188,7 @@ class TypstCompiler:
         #text(12.5pt, fill: rgb("#64748b"))[{subtitle}]
         #v(0.8cm)
 
-        // Executive Bento Stat Card Grid
-        #grid(
-          columns: (1fr, 1fr, 1fr),
-          gutter: 1.0cm,
-          {cards_body}
-        )
+        {cards_section}
 
         #v(0.8cm)
         == Executive Narrative
@@ -203,9 +220,10 @@ class TypstCompiler:
         with open(typ_path, "w", encoding="utf-8") as f:
             f.write(typst_source)
 
-        if cls.is_typst_cli_installed():
+        typst_bin = cls._resolve_typst_bin()
+        if typst_bin:
             logger.info("Compiling PDF with native Typst binary (<30ms)...")
-            cmd = ["typst", "compile", str(typ_path), str(out_pdf)]
+            cmd = [typst_bin, "compile", str(typ_path), str(out_pdf)]
             result = subprocess.run(cmd, capture_output=True, text=True)
             if result.returncode != 0:
                 logger.error(f"Typst compilation failed: {result.stderr}")
@@ -307,22 +325,22 @@ class TypstCompiler:
           paper: "a4",
           fill: rgb("{p_bg}"),
           margin: (x: 2.2cm, top: 2.5cm, bottom: 2.2cm),
-          header: locate(loc => [
-            #text(9pt, weight: "bold", fill: rgb("{p_dark}"))[{brand_name.upper()}]
+          header: context [
+            #text(9pt, weight: "bold", fill: rgb("{p_dark}"))[{cls._typst_escape(brand_name.upper())}]
             #h(1fr)
             #text(8.5pt, fill: rgb("#64748b"))[OFFICIAL RETAIL PRICE LIST & CATALOG]
             #v(0.2cm)
             #line(length: 100%, stroke: 0.5pt + rgb("{p_border}"))
-          ]),
-          footer: locate(loc => [
+          ],
+          footer: context [
             #line(length: 100%, stroke: 0.5pt + rgb("{p_border}"))
             #v(0.2cm)
             #text(8.5pt, fill: rgb("#64748b"))[
               Pure Dairy Integrity — OpenGen Engine 1 Typst
               #h(1fr)
-              Page #counter(page).display() of #counter(page).final(loc).at(0)
+              Page #counter(page).display() of #counter(page).final().at(0)
             ]
-          ])
+          ]
         )
 
         #set text(font: ("Plus Jakarta Sans", "Inter", "Helvetica"), size: 10pt, fill: rgb("{p_dark}"))
@@ -367,8 +385,9 @@ class TypstCompiler:
         with open(typ_path, "w", encoding="utf-8") as f:
             f.write(typst_source)
 
-        if cls.is_typst_cli_installed():
-            cmd = ["typst", "compile", str(typ_path), str(out_pdf)]
+        typst_bin = cls._resolve_typst_bin()
+        if typst_bin:
+            cmd = [typst_bin, "compile", str(typ_path), str(out_pdf)]
             result = subprocess.run(cmd, capture_output=True, text=True)
             if result.returncode == 0:
                 return str(out_pdf)

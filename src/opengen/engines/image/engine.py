@@ -29,6 +29,51 @@ from opengen.hardware.governor import hardware_governor
 logger = logging.getLogger(__name__)
 
 
+KNOWN_LLM_INDICATORS = (
+    "qwen", "llama", "deepseek", "mistral", "claude", "gpt-", "gemini",
+    "nemotron", "phi", "gemma", "hermes", "dolphin", "o1-", "o3-", "o4-",
+    "7b", "8b", "13b", "14b", "32b", "70b", "72b", "instruct", "chat", "abliterate",
+)
+
+_PRIVACY_EXCLUSION_WORDS = ("confidential", "secret", "private", "internal", "prototype", "proprietary")
+_CHARACTER_HINT_RE = None
+
+
+def sanitize_image_provider(provider: Optional[str], output_format: str = "png") -> str:
+    """Normalizes provider preference and intercepts text LLM names passed as image engines."""
+    default_prov = "recraft" if output_format == "svg" else "flux"
+    if not provider:
+        return default_prov
+    low = str(provider).lower()
+    if any(ind in low for ind in KNOWN_LLM_INDICATORS):
+        logger.warning(
+            f"[Modality Guard] LLM identifier '{provider}' passed to image generator; routing to '{default_prov}'."
+        )
+        return default_prov
+    return str(provider)
+
+
+def should_auto_ground_image(prompt: str, enable_web_grounding: Optional[bool], output_format: str = "png") -> bool:
+    """Determines whether sparse entity/character prompts should run live web visual grounding."""
+    import re
+    if enable_web_grounding is False:
+        return False
+    if enable_web_grounding is True:
+        return True
+    if output_format == "svg":
+        return False
+    low = prompt.lower()
+    if any(w in low for w in _PRIVACY_EXCLUSION_WORDS):
+        return False
+    has_visuals = sum(
+        1 for w in ("hair", "eyes", "wearing", "shirt", "blazer", "background", "lighting", "palette")
+        if w in low
+    ) >= 2
+    if has_visuals:
+        return False
+    return bool(re.search(r"\b(character|anime|cosplay|manga|portrait of|appearance of|actor|singer)\b", low))
+
+
 class ImageEngine:
     """Master entrypoint for Engine C: Image & Vector Asset Generation."""
 
@@ -70,28 +115,18 @@ class ImageEngine:
             _, out_dir = settings.allocate_run_dir("images")
 
         # Modality Interceptor: Guard against LLM identifiers passed as image generation providers/models
-        KNOWN_LLM_INDICATORS = [
-            "qwen", "llama", "deepseek", "mistral", "claude", "gpt-", "gemini",
-            "7b", "8b", "13b", "14b", "32b", "70b", "72b", "instruct", "chat", "abliterate"
-        ]
         if request.provider_preference:
-            pref_lower = request.provider_preference.lower()
-            if any(indicator in pref_lower for indicator in KNOWN_LLM_INDICATORS):
-                logger.warning(
-                    f"[Modality Guard] LLM identifier '{request.provider_preference}' passed to image generator. "
-                    "Autoregressive language models cannot synthesize image pixel tensors. "
-                    "Intercepting and defaulting provider to visual diffusion/vector engine."
-                )
-                request.provider_preference = "recraft" if request.output_format == "svg" else "flux"
+            sanitized = sanitize_image_provider(request.provider_preference, request.output_format)
+            request.provider_preference = sanitized
 
-        target_provider = request.provider_preference or ("recraft" if request.output_format == "svg" else "flux")
+        target_provider = sanitize_image_provider(request.provider_preference, request.output_format)
         if not request.provider_preference and target_provider == "flux":
             caps = hardware_governor.get_capabilities()
             if caps.get("packages", {}).get("torch_cuda") and caps.get("packages", {}).get("diffusers"):
                 target_provider = "local"
 
         # Grounding: Enrich character and entity concepts with live web reference tags
-        if getattr(request, "enable_web_grounding", False):
+        if should_auto_ground_image(request.prompt, request.enable_web_grounding, request.output_format):
             try:
                 from opengen.search.retriever import live_web_retriever
                 ground_rep = live_web_retriever.ground_topic(request.prompt, engine_target="character", num_results=2)

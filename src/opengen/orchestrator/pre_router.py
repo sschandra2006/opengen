@@ -47,27 +47,65 @@ def _smart_title(prompt: str, max_len: int = 60) -> str:
     return cut or clean[:max_len]
 
 
+def _extract_spreadsheet_from_prompt(prompt: str) -> Dict[str, Any]:
+    """Extracts inline key/metric pairs (e.g., 'Q1 $4k, Q2 $6k' or 'Jan: 1200') at 0 LLM tokens."""
+    pairs = re.findall(r"([A-Za-z][A-Za-z0-9 _-]{1,24}?)\s*[:=]\s*[$€£]?\s*(\d[\d,\.]*[kKmM%]?)", prompt)
+    if not pairs:
+        pairs = re.findall(r"\b(Q[1-4]|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|[A-Z][a-z]{2,12})\s+[$€£]?(\d[\d,\.]*[kKmM%]?)", prompt)
+    rows: List[List[Any]] = []
+    for key, raw_val in pairs[:12]:
+        val_str = raw_val.replace(",", "").strip()
+        mult = 1000.0 if val_str.lower().endswith("k") else (1_000_000.0 if val_str.lower().endswith("m") else 1.0)
+        num_part = val_str.rstrip("kKmM%")
+        try:
+            parsed: Any = round(float(num_part) * mult, 2) if ("." in num_part or mult > 1.0) else int(num_part)
+        except Exception:
+            parsed = raw_val
+        rows.append([key.strip(), parsed])
+    if not rows:
+        rows = [[_smart_title(prompt, 36), "Generated"]]
+    return {
+        "title": _smart_title(prompt, 40),
+        "sheets": [{"name": "Summary", "headers": ["Item", "Value"], "rows": rows}],
+    }
+
+
+def _extract_diagram_nodes_from_prompt(prompt: str) -> Dict[str, Any]:
+    """Parses 'A -> B -> C' or delimited steps directly into connected DiagramEngine nodes."""
+    arrow_parts = [p.strip(" .,:;") for p in re.split(r"\s*(?:->|-->|=>|→)\s*", prompt) if p.strip()]
+    if len(arrow_parts) < 2:
+        arrow_parts = ["Input", "Processor", "Output"]
+    nodes: List[Dict[str, Any]] = []
+    capped = arrow_parts[:7]
+    for i, label in enumerate(capped):
+        node: Dict[str, Any] = {"id": f"n{i + 1}", "label": label[:32]}
+        if i + 1 < len(capped):
+            node["connect_to"] = [f"n{i + 2}"]
+        nodes.append(node)
+    return {"title": _smart_title(prompt, 44), "nodes": nodes}
+
+
 def build_default_tool_call(tool_name: str, prompt: str, idx: int = 0) -> Dict[str, Any]:
-    """Constructs a canonical OpenAI-style tool call payload for deterministic dispatch."""
+    """Constructs a canonical OpenAI-style tool call payload with inline prompt extraction."""
+    from opengen.engines.image.engine import should_auto_ground_image
+
     ts = int(time.time() * 1000) + idx
     low = prompt.lower()
+    img_args: Dict[str, Any] = {"prompt": prompt, "aspect_ratio": "16:9" if "landscape" in low else ("9:16" if "portrait" in low else "1:1")}
+    if should_auto_ground_image(prompt, None, "png"):
+        img_args["enable_web_grounding"] = True
+    shape_3d = "cylinder" if any(k in low for k in ("cyl", "tower", "pillar", "bottle")) else "box"
     args_map: Dict[str, Dict[str, Any]] = {
         "generate_presentation": {"topic": prompt, "slide_count": 10 if "10" in low else (8 if "8" in low else 5)},
-        "generate_spreadsheet": {
-            "title": _smart_title(prompt, 40),
-            "sheets": [{"name": "Summary", "headers": ["Item", "Notes"], "rows": [[_smart_title(prompt, 36), "Generated"]]}],
-        },
-        "generate_diagram": {
-            "title": _smart_title(prompt, 44),
-            "nodes": [{"id": "n1", "label": "Input", "connect_to": ["n2"]}, {"id": "n2", "label": "Output"}],
-        },
+        "generate_spreadsheet": _extract_spreadsheet_from_prompt(prompt),
+        "generate_diagram": _extract_diagram_nodes_from_prompt(prompt),
         "generate_document": {"topic": prompt, "title": _smart_title(prompt, 60), "format": "both"},
-        "generate_image": {"prompt": prompt, "aspect_ratio": "1:1"},
+        "generate_image": img_args,
         "generate_handwriting": {"text": prompt, "ruled_type": "college_ruled"},
         "generate_audio": {"text": prompt},
         "generate_ui": {"title": _smart_title(prompt, 50), "prompt": prompt},
         "generate_video": {"brief": prompt, "duration": 10.0, "aspect_ratio": "9:16"},
-        "generate_3d": {"prompt": prompt, "shape": "box"},
+        "generate_3d": {"pipe_expr": shape_3d, "export_format": "obj" if "obj" in low else "glb"},
     }
     payload = args_map.get(tool_name, {"prompt": prompt, "topic": prompt})
     return {

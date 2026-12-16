@@ -144,3 +144,15 @@
 
 ## Phase 30: Global Verification, Graphify Refresh & Packaging [COMPLETE]
 - [x] Refreshed `.planning/graphs/codebase_graph.json` & `KNOWLEDGE_GRAPH.md`, updated `.planning/STATE.md` / `ROADMAP.md`, verified full `pytest` suite & `uv build --wheel`
+
+## Phase 31–36: User Flow, AI Understanding & 8B Parity [COMPLETE]
+- [x] Added OpenCode/IDE agent tool rules (`AGENTS.md`, `opencode.json`, `llms.txt`), expanded `sanitize_image_provider` (`nemotron`, `phi`, `gemma`), deduplicated CLI commands & added `--provider`/`--web-grounding`
+- [x] Plumbed `enable_web_grounding` (auto entity detection on character portraits like `"ayanokoji"` + richer visual tag extraction) across Domain, Engine, SDK, REST, MCP, and Orchestrator
+- [x] Fixed 8B bottlenecks: removed `"```"` from `MAX_STREAM_STOP_TOKENS`, added `90s` keep-alive for 7B+, fixed `parameter_tier="small"` across all 8B entries, enabled `structured_compact` local routing, and pruned unkeyed cloud fallbacks
+- [x] Added inline spreadsheet/diagram/3D extraction to `PreSwitchRouter`, XML `<tool_call>` repair in `chat_with_tools`, 2-stage chunked `PresentationPlanner`, typed `_GeneratedPage` UI blueprints, and semantic LLM+ONNX fallback in `IntelligentMapper`
+- [x] Auto-wired `UniversalQualityHarness` telemetry into `OpenGenClient` & surfaced Web UI provider, auto-grounding, fallback transparency, and 1–5★ CSAT buttons
+
+## Phase 37: Full Optional Stack, Unified Binary Resolution & WhisperX/CUDA Parity [COMPLETE]
+- [x] Wired `ToolchainBootstrapper.resolve_binary(...)` across `TypstCompiler`, `RasterVectorizer` (vtracer CLI fallback), `Forma3DAdapter`, `BlenderFreeMoCapBridge`, `ExplainerBridges` (`manim`, `remotion`), and `CapabilityMatrix._probe_nvenc`
+- [x] Added optional `WhisperX` phoneme-aligned word timing + `faster-whisper` native `seg.words` tier to `LocalAudioTranscriber` (with `align_words_syllable` fallback)
+- [x] Surfaced `remotion`, `whisperx`, `f5_tts`, and `vtracer_py` capability flags in `CapabilityMatrix.snapshot()` and verified full local `cu126` CUDA + bootstrapped tools + optional extras

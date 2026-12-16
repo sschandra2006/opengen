@@ -50,18 +50,23 @@ def resolve_execution_model(
     task_complexity: str,
     capabilities: Optional[Dict[str, Any]] = None,
 ) -> str:
-    """Routes small/trivial tasks to live local Ollama if device policy or tiny tier permits."""
+    """Routes trivial and compact-structured tasks to live local Ollama if hardware policy permits."""
     if requested_model.startswith(("ollama/", "local/", "vllm/")):
         return requested_model
     if task_complexity == "complex_reasoning":
         return requested_model
     caps = capabilities or CapabilityMatrix.snapshot()
     best_local = caps.get("best_local_llm")
-    if not (caps.get("ollama_online") and best_local and task_complexity == "trivial_local"):
+    if not (caps.get("ollama_online") and best_local):
         return requested_model
     local_id = f"ollama/{best_local}"
-    if hardware_governor.policy.allow_local_llm or infer_parameter_tier(local_id) == "tiny":
-        return local_id
+    local_tier = infer_parameter_tier(local_id)
+    if task_complexity == "trivial_local":
+        if hardware_governor.policy.allow_local_llm or local_tier == "tiny":
+            return local_id
+    elif task_complexity == "structured_compact" and local_tier in {"small", "mid", "frontier"}:
+        if hardware_governor.policy.allow_local_llm:
+            return local_id
     return requested_model
 
 

@@ -119,6 +119,24 @@ class IntelligentMapper:
             else:
                 missing_fields.append(req_field)
 
+        # 3b. Semantic & Local-LLM fallback for unmatched fields
+        unmatched_refs = [f for f in all_ref_fields if f.field not in used_ref_keys]
+        if missing_fields and unmatched_refs:
+            resolved_semantic = self._resolve_unmatched_fields(missing_fields, unmatched_refs)
+            for req_field, cand in resolved_semantic.items():
+                mappings[req_field] = FieldMapping(
+                    template_field=req_field,
+                    mapped_value=cand.value,
+                    source=cand.source,
+                    source_page=cand.page,
+                    confidence=round(min(0.92, max(0.7, cand.confidence)), 2),
+                    status="verified",
+                    match_type="semantic",
+                    notes=cand.context,
+                )
+                used_ref_keys.add(cand.field)
+                missing_fields.remove(req_field)
+
         # 4. Map Tables
         table_mappings = self._map_tables(template_profile, reference_docs)
 
@@ -190,6 +208,48 @@ class IntelligentMapper:
                 syn_matches.append(f)
 
         return syn_matches
+
+    def _resolve_unmatched_fields(
+        self,
+        missing_fields: List[str],
+        unmatched_refs: List[ExtractedField],
+    ) -> Dict[str, ExtractedField]:
+        """Resolves unmatched placeholders via CPU ONNX semantic ranker + optional trivial_local LLM."""
+        resolved: Dict[str, ExtractedField] = {}
+        ref_by_key = {f.field: f for f in unmatched_refs}
+        ref_keys = list(ref_by_key.keys())
+
+        try:
+            from pydantic import BaseModel
+            from opengen.hardware.capabilities import CapabilityMatrix
+
+            if CapabilityMatrix.snapshot().get("ollama_online") and len(missing_fields) <= 12:
+                class _KeyPairs(BaseModel):
+                    matches: Dict[str, str]
+
+                res, _ = self.provider_manager.generate_structured(
+                    prompt=f"Map template keys {missing_fields} to matching candidate keys from {ref_keys[:30]}.",
+                    response_model=_KeyPairs,
+                    task_complexity="trivial_local",
+                )
+                for req_k, cand_k in (res.matches or {}).items():
+                    if req_k in missing_fields and cand_k in ref_by_key:
+                        resolved[req_k] = ref_by_key[cand_k]
+        except Exception:
+            pass
+
+        still_missing = [m for m in missing_fields if m not in resolved]
+        if still_missing and ref_keys:
+            try:
+                from opengen.graph.semantic_ranker import OnnxSemanticRanker
+                for req_k in still_missing:
+                    ranked = OnnxSemanticRanker.rank_candidates(req_k.replace("_", " "), [k.replace("_", " ") for k in ref_keys], top_k=1)
+                    if ranked and ranked[0]["score"] >= 0.72:
+                        orig_idx = [k.replace("_", " ") for k in ref_keys].index(ranked[0]["text"])
+                        resolved[req_k] = ref_by_key[ref_keys[orig_idx]]
+            except Exception:
+                pass
+        return resolved
 
     def _get_synonyms(self, key: str) -> set:
         clean = key.lower().strip()

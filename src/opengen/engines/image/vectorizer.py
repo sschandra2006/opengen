@@ -40,15 +40,29 @@ class RasterVectorizer:
         except Exception:
             pass
 
-        # Try vtracer if available
-        try:
-            import vtracer
-            inp_path = str(image_input) if isinstance(image_input, (str, Path)) else None
-            if inp_path and output_svg_path and hasattr(vtracer, "convert_image_to_svg_py"):
-                vtracer.convert_image_to_svg_py(inp_path, str(output_svg_path))
-                return Path(output_svg_path).read_text(encoding="utf-8")
-        except Exception:
-            pass
+        # Try vtracer Python package, then vtracer CLI (PATH or data/bin) if available
+        inp_path = str(image_input) if isinstance(image_input, (str, Path)) else None
+        if inp_path and output_svg_path:
+            try:
+                import vtracer
+                if hasattr(vtracer, "convert_image_to_svg_py"):
+                    vtracer.convert_image_to_svg_py(inp_path, str(output_svg_path))
+                    return Path(output_svg_path).read_text(encoding="utf-8")
+            except Exception:
+                pass
+            try:
+                import subprocess
+                from opengen.hardware.bootstrap import ToolchainBootstrapper
+                vtracer_bin = ToolchainBootstrapper.resolve_binary("vtracer")
+                if vtracer_bin:
+                    res = subprocess.run(
+                        [vtracer_bin, "--input", inp_path, "--output", str(output_svg_path)],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                    if res.returncode == 0 and Path(output_svg_path).exists():
+                        return Path(output_svg_path).read_text(encoding="utf-8")
+            except Exception:
+                pass
 
         # Load image with PIL
         if isinstance(image_input, (str, Path)):

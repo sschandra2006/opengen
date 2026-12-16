@@ -1069,7 +1069,9 @@
   "src/opengen/engines/presentation/planner.py": [
     "logging",
     "opengen.domain.presentation",
+    "opengen.hardware.token_budgeter",
     "opengen.providers.manager",
+    "pydantic",
     "typing"
   ],
   "src/opengen/engines/presentation/ppt_master.py": [
@@ -1529,6 +1531,7 @@
     "opengen.providers.exemplars",
     "opengen.providers.registry",
     "opengen.providers.router",
+    "os",
     "pydantic",
     "re",
     "typing"
@@ -1625,7 +1628,6 @@
     "typing"
   ],
   "src/opengen/search/scraper.py": [
-    "bs4",
     "httpx",
     "logging",
     "re",

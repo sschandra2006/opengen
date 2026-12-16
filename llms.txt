@@ -6,7 +6,8 @@
 - REST API (`FastAPI`): `src/opengen/api/app.py` and `src/opengen/api/v1/routes.py` (`/api/v1/*`)
 - CLI (`opengen`): `src/opengen/cli/main.py` (`serve`, `mcp`, `document`, `presentation`, `image`, `handwriting`, `motion`, `social`, `audio`, `ui`, `spreadsheet`, `hardware`, `graph`, `skillopt`, `setup-tools`)
 - MCP Server (`opengen.mcp.server`): `src/opengen/mcp/server.py` (stdio JSON-RPC 2.0 + `crates/opengen-mcp`)
-- AI Orchestrator (`AIOrchestrator`): `src/opengen/orchestrator/orchestrator.py` (`ENGINE_TOOLS` + `$prev.*` DAG refs)
+- AI Agent Rule: Always use OpenGen MCP (`generate_image`, `orchestrate_generation`, etc.) or `OpenGenClient` — do NOT use host `seedream` tools or hand-coded SVGs for photos.
+- AI Orchestrator (`AIOrchestrator`): `src/opengen/orchestrator/orchestrator.py` (`PreSwitchRouter` + `ENGINE_TOOLS` + `$prev.*` DAG refs)
 
 ## Core Intelligence & Safety
 - Provider Router & Manager: `src/opengen/providers/router.py`, `src/opengen/providers/manager.py`, `src/opengen/providers/exemplars.py`

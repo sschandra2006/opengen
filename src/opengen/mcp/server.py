@@ -173,33 +173,28 @@ def tool_generate_image(
     style: str = "photorealistic",
     provider: str = "flux",
     model: Optional[str] = None,
+    enable_web_grounding: Optional[bool] = None,
     images: Optional[Any] = None,
     **kwargs: Any
 ) -> Dict[str, Any]:
     """
-    Generates raster (FLUX.1/DALL-E) or vector SVG (Recraft) assets.
-    NOTE: Do not pass language models (e.g. Qwen, LLaMA) as the image generator;
-    OpenGen automatically routes to dedicated diffusion and vector engines.
+    [OpenGen Engine C] Generates raster (FLUX/ComfyUI/Diffusers/Public) or vector SVG assets.
+    NOTE: Text LLMs (Qwen, LLaMA, Nemotron, DeepSeek) cannot generate pixels directly;
+    OpenGen routes automatically to real diffusion or vector backends.
     """
-    target_provider = provider or "flux"
-    if model and not provider:
-        target_provider = model
+    from opengen.engines.image.engine import sanitize_image_provider
 
-    # Intercept LLM modality mismatch if an LLM identifier was passed as provider or model
-    KNOWN_LLM_PATTERNS = [
-        "qwen", "llama", "deepseek", "mistral", "claude", "gpt", "gemini",
-        "7b", "8b", "13b", "14b", "32b", "70b", "72b", "instruct", "chat", "abliterate"
-    ]
-    if any(p in str(target_provider).lower() for p in KNOWN_LLM_PATTERNS):
-        target_provider = "flux"
-
+    raw_prov = provider or model or "flux"
     out_format = "svg" if style.lower() == "vector" else "png"
+    target_provider = sanitize_image_provider(raw_prov, output_format=out_format)
+
     res = client.images.generate(
         prompt=prompt,
         aspect_ratio=aspect_ratio,
         style=style,
         output_format=out_format,
-        provider=target_provider
+        provider=target_provider,
+        enable_web_grounding=enable_web_grounding,
     )
     return {
         "image_uri": res.file_path,
@@ -207,7 +202,9 @@ def tool_generate_image(
         "width": res.width,
         "height": res.height,
         "cost_usd": res.cost_usd,
-        "is_vector": res.is_vector
+        "is_vector": res.is_vector,
+        "is_fallback": res.is_fallback,
+        "fallback_reason": res.fallback_reason,
     }
 
 

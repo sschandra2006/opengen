@@ -252,25 +252,30 @@ def pres_marp(
 @img_app.command("generate")
 def img_generate(
     prompt: str = typer.Argument(..., help="Prompt for image or vector synthesis"),
-    aspect_ratio: str = typer.Option("1:1", "--aspect-ratio", "-ar", help="Aspect ratio: 1:1, 16:9, 4:3"),
+    aspect_ratio: str = typer.Option("1:1", "--aspect-ratio", "-ar", help="Aspect ratio: 1:1, 16:9, 9:16, 4:3"),
     style: str = typer.Option("photorealistic", "--style", help="Style: photorealistic, vector, minimal"),
+    provider: Optional[str] = typer.Option(None, "--provider", "-p", help="Backend: public, comfy, local, flux, dalle, recraft"),
+    web_grounding: Optional[bool] = typer.Option(None, "--web-grounding/--no-web-grounding", help="Auto-enrich character/entity prompts via web search"),
     output: Optional[Path] = typer.Option(None, "--output", "-o", help="Target output file path")
 ):
-    """Generates an AI image (FLUX.1/DALL-E) or vector graphic (Recraft SVG)."""
+    """Generates an AI image (ComfyUI/Diffusers/FLUX/Public) or vector graphic (Recraft SVG)."""
     with console.status("[bold green]Synthesizing image asset...[/bold green]"):
         out_fmt = "svg" if style == "vector" or "svg" in prompt.lower() else "png"
         res = client.images.generate(
             prompt=prompt,
             aspect_ratio=aspect_ratio,
             style=style,
-            output_format=out_fmt
+            output_format=out_fmt,
+            provider=provider,
+            enable_web_grounding=web_grounding,
         )
         if output:
             res.save(str(output))
             saved_path = str(output)
         else:
             saved_path = res.file_path
-    console.print(f"[bold green]Success![/bold green] Generated asset: [cyan]{saved_path}[/cyan]")
+    fb = f" [yellow](fallback: {res.fallback_reason})[/yellow]" if res.is_fallback else ""
+    console.print(f"[bold green]Success![/bold green] Generated asset: [cyan]{saved_path}[/cyan]{fb}")
 
 
 @img_app.command("relight")
@@ -544,59 +549,6 @@ def motion_from_template(
     console.print(f"Duration: [yellow]{res.duration}s[/yellow] | Critic Score: [green]{res.critic_score}/100[/green]")
 
 
-@motion_app.command("jumpcut")
-def motion_jumpcut(
-    video: Path = typer.Argument(..., help="Path to talking-head video file"),
-    silence: float = typer.Option(0.35, "--silence", "-s", help="Silence threshold in seconds"),
-    scale: float = typer.Option(1.25, "--scale", help="Zoom punch-in scale factor"),
-    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Target output MP4 path")
-):
-    """Surgically cuts dead air pauses and injects alternating camera punch-ins."""
-    with console.status("[bold green]Detecting speech boundaries and applying punch-ins...[/bold green]"):
-        out_p = client.motion.jumpcut(str(video), output_video_path=str(output) if output else None, silence_thresh_sec=silence, zoom_punch_scale=scale)
-    console.print(f"[bold green]Success![/bold green] Jump-cut video: [cyan]{out_p}[/cyan]")
-
-
-@motion_app.command("collage")
-def motion_collage(
-    clips: List[Path] = typer.Argument(..., help="2 to 4 video clip paths to assemble into a Bento mosaic"),
-    duration: float = typer.Option(4.0, "--duration", "-d", help="Target duration in seconds"),
-    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Target output MP4 path")
-):
-    """Assembles multiple video feeds into an animated 9:16 Bento Box mosaic."""
-    with console.status("[bold green]Compiling synchronized Bento video mosaic...[/bold green]"):
-        out_p = client.motion.create_collage(clips=[str(c) for c in clips], output_video_path=str(output) if output else None, duration=duration)
-    console.print(f"[bold green]Success![/bold green] Bento mosaic video: [cyan]{out_p}[/cyan]")
-
-
-@motion_app.command("export-edl")
-def motion_export_edl(
-    project_ir: Path = typer.Argument(..., help="Path to project IR JSON file"),
-    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Target output EDL file path")
-):
-    """Exports OpenGen IR timeline into CMX 3600 EDL for DaVinci Resolve."""
-    import json
-    with open(project_ir, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    out_p = str(output) if output else str(project_ir.with_suffix(".edl"))
-    edl_text = client.motion.export_edl(data, output_path=out_p)
-    console.print(f"[bold green]Success![/bold green] Exported CMX 3600 EDL: [cyan]{out_p}[/cyan]")
-
-
-@motion_app.command("export-fcpxml")
-def motion_export_fcpxml(
-    project_ir: Path = typer.Argument(..., help="Path to project IR JSON file"),
-    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Target output FCPXML file path")
-):
-    """Exports OpenGen IR timeline into Apple FCPXML v1.9."""
-    import json
-    with open(project_ir, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    out_p = str(output) if output else str(project_ir.with_suffix(".fcpxml"))
-    xml_text = client.motion.export_fcpxml(data, output_path=out_p)
-    console.print(f"[bold green]Success![/bold green] Exported FCPXML: [cyan]{out_p}[/cyan]")
-
-
 # -------------------------------------------------------------------------
 # Cross-Studio: Creative Critic CLI Commands
 # -------------------------------------------------------------------------
@@ -673,14 +625,6 @@ def graph_code_query(term: str = typer.Argument(..., help="Symbol, class, method
     from opengen.graph.codebase_graph import CodebaseGraphBuilder
     res = CodebaseGraphBuilder().query(term)
     console.print_json(json.dumps(res))
-
-
-@skillopt_app.command("status")
-def skillopt_status():
-    """Displays active SkillOpt evolved prompt ledger and acceptance history."""
-    import json
-    from opengen.skillopt import SkillOptimizer
-    console.print_json(json.dumps(SkillOptimizer().load_ledger()))
 
 
 @graph_app.command("ponytail-audit")
@@ -965,9 +909,7 @@ def setup_tools(
     for item in plan:
         status_str = "[green]installed[/green]" if item["installed"] else ("[cyan]planned[/cyan]" if dry_run else "[yellow]download[/yellow]")
         if not dry_run and not item["installed"] and item["url"]:
-            ext = ".onnx" if item["kind"] == "onnx_model" else Path(item["url"]).suffix
-            dest = Path(item["target_dir"]) / f"{item['tool']}{ext}"
-            ToolchainBootstrapper.download_verified(item["url"], dest, make_executable=(item["kind"] == "binary"))
+            ToolchainBootstrapper.install_tool(item["tool"])
             status_str = "[green]installed[/green]"
         table.add_row(item["tool"], item["kind"], item["version"], status_str, item["target_dir"])
     console.print(table)

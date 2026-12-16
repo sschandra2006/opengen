@@ -6,6 +6,7 @@ Includes De-Chatter extraction, 1-turn reflection self-healing, and automatic fa
 """
 import json
 import logging
+import os
 import re
 from typing import Type, TypeVar, Optional, Tuple, List, Dict, Any
 from pydantic import BaseModel, ValidationError
@@ -114,8 +115,12 @@ class ProviderManager:
             else base_model
         )
         effective_key = api_key or self.api_key
-        fallback_chain = fallbacks or [settings.DEFAULT_FAST_MODEL, settings.DEFAULT_LOCAL_MODEL]
-        models_to_try = [target_model] + [f for f in fallback_chain if f != target_model]
+        raw_fallbacks = fallbacks or [settings.DEFAULT_FAST_MODEL, settings.DEFAULT_LOCAL_MODEL]
+        filtered_fallbacks = [
+            f for f in raw_fallbacks
+            if f != target_model and self._is_fallback_configured(f, effective_key)
+        ]
+        models_to_try = [target_model] + filtered_fallbacks
 
         last_error = None
         for m in models_to_try:
@@ -146,6 +151,27 @@ class ProviderManager:
         """
         if not settings.REMOTE_BASE_URL:
             return False
+
+    @staticmethod
+    def _is_fallback_configured(model_name: str, api_key: Optional[str] = None) -> bool:
+        """Skips unauthenticated cloud fallback targets in offline/local-first runs."""
+        if is_local_model(model_name) or ProviderManager._is_remote_endpoint_target(model_name):
+            return True
+        if api_key:
+            return True
+        m = model_name.lower()
+        key_map = {
+            "openai/": settings.OPENAI_API_KEY,
+            "anthropic/": settings.ANTHROPIC_API_KEY,
+            "gemini/": settings.GEMINI_API_KEY,
+            "deepseek/": settings.DEEPSEEK_API_KEY,
+            "openrouter/": settings.OPENROUTER_API_KEY,
+            "together": settings.TOGETHER_API_KEY,
+        }
+        for prefix, key_val in key_map.items():
+            if prefix in m:
+                return bool(key_val)
+        return True
         if model_name.startswith("remote/"):
             return True
         if "opengen" in model_name or "qwen" in model_name:
@@ -157,6 +183,27 @@ class ProviderManager:
         ):
             return True
         return False
+
+    @staticmethod
+    def _is_fallback_configured(model_name: str, api_key: Optional[str] = None) -> bool:
+        """Skips unauthenticated cloud fallback targets in offline/local-first runs."""
+        if is_local_model(model_name) or ProviderManager._is_remote_endpoint_target(model_name):
+            return True
+        if api_key:
+            return True
+        m = model_name.lower()
+        key_map = {
+            "openai/": settings.OPENAI_API_KEY,
+            "anthropic/": settings.ANTHROPIC_API_KEY,
+            "gemini/": settings.GEMINI_API_KEY,
+            "deepseek/": settings.DEEPSEEK_API_KEY,
+            "openrouter/": settings.OPENROUTER_API_KEY,
+            "together": settings.TOGETHER_API_KEY,
+        }
+        for prefix, key_val in key_map.items():
+            if prefix in m:
+                return bool(key_val)
+        return True
 
     def _call_model(
         self,
@@ -187,11 +234,11 @@ class ProviderManager:
             "temperature": temperature,
             "timeout": 45 if local_mode else 15,
             "num_retries": 0,
-            "stop": getattr(settings, "MAX_STREAM_STOP_TOKENS", ["\n\n\n", "```", "<|im_end|>"])
+            "stop": getattr(settings, "MAX_STREAM_STOP_TOKENS", ["<|im_end|>", "<|endoftext|>"])
         }
         if local_mode and "ollama" in model:
             kwargs["format"] = "json"
-            kwargs["keep_alive"] = "0s"
+            kwargs["keep_alive"] = os.environ.get("OPENGEN_OLLAMA_KEEP_ALIVE") or ("0s" if tier == "tiny" else "90s")
         elif any(p in model for p in ("openai/", "deepseek/", "openrouter/")):
             kwargs["response_format"] = {"type": "json_object"}
 
@@ -307,12 +354,13 @@ class ProviderManager:
         litellm.num_retries = 0
 
         target_model = model or self.default_model
+        eff_timeout = max(45, timeout) if is_local_model(target_model) else timeout
 
         kwargs: Dict[str, Any] = {
             "model": target_model,
             "messages": messages,
             "temperature": temperature,
-            "timeout": timeout,
+            "timeout": eff_timeout,
             "num_retries": 0,
         }
 
@@ -347,7 +395,52 @@ class ProviderManager:
             out_toks = getattr(usage, "completion_tokens", 0) or 0
             self.cost_tracker.record_usage(target_model, int(in_toks), int(out_toks))
 
-        return response.choices[0].message
+        msg = response.choices[0].message
+        if tools and not getattr(msg, "tool_calls", None):
+            allowed = {t["function"]["name"] for t in tools if isinstance(t, dict) and "function" in t}
+            repaired_calls = self._extract_fallback_tool_calls(getattr(msg, "content", "") or "", allowed)
+            if repaired_calls:
+                try:
+                    msg.tool_calls = repaired_calls
+                except Exception:
+                    pass
+        return msg
+
+    @staticmethod
+    def _extract_fallback_tool_calls(content: str, allowed_tools: set) -> List[Any]:
+        """Parses XML <tool_call> or raw JSON tool calls when small LLMs omit native tool_calls."""
+        from types import SimpleNamespace
+        if not content or not allowed_tools:
+            return []
+        candidates = re.findall(r"<tool_call>\s*([\s\S]*?)\s*</tool_call>", content, re.I)
+        if not candidates:
+            extracted = extract_json_payload(content)
+            if extracted.startswith("{"):
+                candidates = [extracted]
+        calls: List[Any] = []
+        for idx, raw in enumerate(candidates):
+            try:
+                obj = json.loads(raw)
+            except Exception:
+                try:
+                    obj = json_repair.loads(raw)
+                except Exception:
+                    continue
+            if not isinstance(obj, dict):
+                continue
+            name = str(obj.get("name") or obj.get("tool") or obj.get("function", {}).get("name", ""))
+            if name not in allowed_tools:
+                continue
+            args = obj.get("arguments") or obj.get("params") or obj.get("function", {}).get("arguments") or {}
+            args_str = args if isinstance(args, str) else json.dumps(args)
+            calls.append(
+                SimpleNamespace(
+                    id=f"call_repair_{idx}",
+                    type="function",
+                    function=SimpleNamespace(name=name, arguments=args_str),
+                )
+            )
+        return calls
 
 
 provider_manager = ProviderManager()

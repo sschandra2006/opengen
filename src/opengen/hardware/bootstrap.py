@@ -42,7 +42,10 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
         "kind": "onnx_model",
         "version": "v1.0",
         "description": "82M ONNX neural CPU TTS weights (kokoro-v1.0.onnx + voices-v1.0.bin)",
-        "files": ["kokoro-v1.0.onnx", "voices-v1.0.bin"],
+        "files": {
+            "kokoro-v1.0.onnx": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
+            "voices-v1.0.bin": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+        },
         "urls": {
             "all": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
         },
@@ -51,7 +54,10 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
         "kind": "onnx_model",
         "version": "l6-v2",
         "description": "33M quantized ONNX embedding model for zero-LLM semantic pruning",
-        "files": ["model.onnx", "tokenizer.json"],
+        "files": {
+            "model.onnx": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx",
+            "tokenizer.json": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/tokenizer.json",
+        },
         "urls": {
             "all": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx",
         },
@@ -104,7 +110,12 @@ class ToolchainBootstrapper:
             if not spec:
                 continue
             url = spec["urls"].get(pkey) or spec["urls"].get("all") or spec["urls"].get("linux-amd64")
-            installed = (cls.resolve_binary(tool_name) is not None) if spec["kind"] == "binary" else (cls.models_dir() / tool_name).exists()
+            target_dir = cls.bin_dir() if spec["kind"] == "binary" else (cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name))
+            if spec["kind"] == "binary":
+                installed = cls.resolve_binary(tool_name) is not None
+            else:
+                req_files = list(spec.get("files", {}).keys())
+                installed = bool(req_files) and all((target_dir / fn).exists() for fn in req_files)
             plan.append({
                 "tool": tool_name,
                 "kind": spec["kind"],
@@ -112,7 +123,7 @@ class ToolchainBootstrapper:
                 "platform": pkey,
                 "url": url,
                 "installed": installed,
-                "target_dir": str(cls.bin_dir() if spec["kind"] == "binary" else (cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name))),
+                "target_dir": str(target_dir),
                 "description": spec["description"],
             })
         return plan
@@ -168,3 +179,33 @@ class ToolchainBootstrapper:
         if make_executable and os.name != "nt":
             dest_path.chmod(dest_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
         return dest_path
+
+    @classmethod
+    def install_tool(cls, tool_name: str, platform_override: Optional[str] = None) -> Path:
+        """Installs a catalog binary (extracting archives) or multi-file ONNX model pack."""
+        import tempfile
+        spec = TOOL_CATALOG.get(tool_name.lower())
+        if not spec:
+            raise ValueError(f"Unknown tool: {tool_name}")
+        pkey = platform_override or cls.platform_key()
+        if spec["kind"] == "binary":
+            url = spec["urls"].get(pkey) or spec["urls"].get("all") or spec["urls"].get("linux-amd64")
+            with tempfile.TemporaryDirectory(prefix="opengen_dl_") as tmp_dir:
+                arc_name = Path(url.split("?")[0]).name or f"{tool_name}.zip"
+                arc_path = Path(tmp_dir) / arc_name
+                cls.download_verified(url, arc_path)
+                if arc_path.suffix.lower() in (".zip", ".gz", ".tgz", ".xz"):
+                    return cls.extract_binary_from_archive(arc_path, tool_name, cls.bin_dir())
+                dest = cls.bin_dir() / (f"{tool_name}.exe" if os.name == "nt" else tool_name)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(arc_path), str(dest))
+                return dest
+
+        target_dir = cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name)
+        last_dest = target_dir
+        for fname, furl in spec.get("files", {}).items():
+            dest = target_dir / fname
+            if not dest.exists():
+                cls.download_verified(furl, dest)
+            last_dest = dest
+        return last_dest

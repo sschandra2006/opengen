@@ -194,22 +194,56 @@ class UIEngine:
             from pydantic import BaseModel, Field
             from opengen.providers.manager import provider_manager
 
+            class _GeneratedSection(BaseModel):
+                title: str = Field(...)
+                value: str = Field("")
+                description: str = Field("")
+                badge: str = Field("")
+
             class _GeneratedPage(BaseModel):
                 title: str = Field(...)
-                html_body: str = Field(..., description="Accessible Tailwind HTML inside <main class='grid ...'>")
+                archetype: str = Field("dashboard", description="dashboard, pricing, auth_form, editorial_article, or landing_hero")
+                headline: str = Field("")
+                sections: List[_GeneratedSection] = Field(default_factory=list)
 
             page_obj, _ = provider_manager.generate_structured(
-                prompt=(
-                    f"Build a {framework} page for: {prompt}. Theme={design_world} "
-                    f"(bg={pal['bg']}, surface={pal['surface']}, primary={pal['primary']}). "
-                    "Use Tailwind grid/flex classes, semantic landmarks, aria-labels, zero inline style=''."
-                ),
+                prompt=f"Plan structured UI sections for: {prompt}. Pick archetype in {{dashboard, pricing, auth_form, editorial_article, landing_hero}}.",
                 response_model=_GeneratedPage,
-                system_prompt="Return clean accessible Tailwind HTML matching _GeneratedPage.",
-                task_complexity="medium",
+                system_prompt="Return ONLY compact JSON matching _GeneratedPage (no raw HTML).",
+                task_complexity="trivial_local",
             )
-            title = HumanizerFilter().humanize_text(page_obj.title)
-            raw_html = HumanizerFilter().humanize_text(page_obj.html_body)
+            title = HumanizerFilter().humanize_text(
+                getattr(page_obj, "title", "") or getattr(page_obj, "headline", "") or title
+            )
+            legacy_html = getattr(page_obj, "html_body", None)
+            if legacy_html:
+                raw_html = HumanizerFilter().humanize_text(legacy_html)
+            else:
+                cards = [
+                    {
+                        "title": HumanizerFilter().humanize_text(s.title),
+                        "value": s.value,
+                        "description": HumanizerFilter().humanize_text(s.description),
+                        "trend_badge": s.badge,
+                    }
+                    for s in (getattr(page_obj, "sections", None) or [])
+                ]
+                if cards:
+                    raw_html = cls.generate_bento_dashboard(
+                        cards=cards,
+                        title=title,
+                        subtitle=HumanizerFilter().humanize_text(getattr(page_obj, "headline", "")) or f"{framework} ({design_world})",
+                        brand=brand,
+                        design_world=design_world,
+                    )
+                else:
+                    raw_html = cls._render_archetype_fallback(
+                        prompt=f"{getattr(page_obj, 'archetype', 'dashboard')} {prompt}",
+                        title=title,
+                        design_world=design_world,
+                        framework=framework,
+                        brand=brand,
+                    )
         except Exception:
             is_fallback = True
             fallback_reason = "llm_unavailable_pattern_template_fallback"

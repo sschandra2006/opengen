@@ -67,13 +67,15 @@ class ExplainerBridges:
     def render_manim_if_available(cls, script_path: str, quality: str = "l") -> Dict[str, Any]:
         if not cls.can_run_manim():
             return {"rendered": False, "reason": "manim not installed"}
-        manim_bin = shutil.which("manim") or "manim"
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+        manim_bin = ToolchainBootstrapper.resolve_binary("manim") or "manim"
         res = subprocess.run([manim_bin, f"-q{quality}", script_path, "OpenGenExplainer"], capture_output=True, text=True, timeout=120)
         return {"rendered": res.returncode == 0, "stderr": res.stderr[-300:] if res.returncode != 0 else ""}
 
     @classmethod
     def can_run_remotion(cls) -> bool:
-        return bool(shutil.which("remotion") or (cls.can_run_motion_canvas() and shutil.which("npx")))
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+        return bool(ToolchainBootstrapper.resolve_binary("remotion") or (cls.can_run_motion_canvas() and ToolchainBootstrapper.resolve_binary("npx")))
 
     @classmethod
     def compile_remotion_scene(
@@ -116,7 +118,8 @@ class ExplainerBridges:
         composition_id: str = "OpenGenRemotionScene",
     ) -> Dict[str, Any]:
         """Renders Remotion TSX when remotion CLI is present, otherwise returns script_ready_fallback."""
-        remotion_bin = shutil.which("remotion")
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+        remotion_bin = ToolchainBootstrapper.resolve_binary("remotion")
         if not remotion_bin:
             return {"rendered": False, "backend": "script_ready_fallback", "tsx_path": str(tsx_path)}
         res = subprocess.run(

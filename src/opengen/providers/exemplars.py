@@ -26,7 +26,14 @@ EXEMPLARS: Dict[str, str] = {
         '{"executive_summary":"Q4 edge migration cut latency 40%.","sections":[{"heading":"Architecture","content":"Local workers isolate CPU load."}],"tables":[]}'
     ),
     "_GeneratedPage": (
-        '{"title":"Billing Overview","html_body":"<main class=\\"grid grid-cols-1 md:grid-cols-3 gap-6 p-6\\"><section aria-label=\\"Summary\\">Active</section></main>"}'
+        '{"title":"Billing Overview","archetype":"dashboard","headline":"Billing & Usage",'
+        '"sections":[{"title":"MRR","value":"$24k","description":"Net recurring revenue","badge":"+14%"}]}'
+    ),
+    "_AdCopyLines": (
+        '{"hook":"Stop wasting hours.","agitate":"Manual decks kill team velocity.","climax":"Ship native PPTX in seconds.","cta":"Try OpenGen"}'
+    ),
+    "_DeckOutlineSpec": (
+        '{"topic":"Edge AI","slides":[{"slide_number":1,"title":"Edge AI Overview","layout_type":"title_hero"}]}'
     ),
 }
 

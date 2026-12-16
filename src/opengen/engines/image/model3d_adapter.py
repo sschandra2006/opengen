@@ -30,7 +30,8 @@ class Forma3DAdapter:
         out = Path(output_path).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
         if cls.is_available():
-            forma_bin = shutil.which("forma") or "forma"
+            from opengen.hardware.bootstrap import ToolchainBootstrapper
+            forma_bin = ToolchainBootstrapper.resolve_binary("forma") or "forma"
             res = subprocess.run(
                 [forma_bin, "eval", pipe_expr, "--format", export_format, "--out", str(out)],
                 capture_output=True, text=True, timeout=30,
@@ -160,7 +161,8 @@ class BlenderFreeMoCapBridge:
         if not cls.is_blender_available():
             return {"rendered": False, "script_path": str(bpy_script), "reason": "blender binary not installed", "plan": plan}
 
-        blender_bin = shutil.which("blender") or "blender"
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+        blender_bin = ToolchainBootstrapper.resolve_binary("blender") or "blender"
         res = subprocess.run(
             [blender_bin, "-b", "-P", str(bpy_script)],
             capture_output=True, text=True, timeout=180,

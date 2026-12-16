@@ -147,30 +147,58 @@ class LiveWebRetriever:
 
     @classmethod
     def _extract_visual_tags(cls, text: str, topic: str) -> List[str]:
-        """Extracts canonical appearance attributes (hair, eyes, clothes, expression)."""
+        """Extracts canonical appearance attributes (hair, eyes, clothes, setting, mood)."""
+        if not text.strip():
+            return []
+        try:
+            from opengen.hardware.capabilities import CapabilityMatrix
+            if CapabilityMatrix.snapshot().get("ollama_online"):
+                from pydantic import BaseModel
+                from opengen.providers.manager import provider_manager
+
+                class _VisualTagsOut(BaseModel):
+                    tags: List[str]
+
+                res, _ = provider_manager.generate_structured(
+                    prompt=f"Extract <=8 crisp physical appearance tags (hair, eyes, outfit, setting) for '{topic}' from:\n{text[:1200]}",
+                    response_model=_VisualTagsOut,
+                    task_complexity="trivial_local",
+                )
+                clean = [str(t).strip() for t in res.tags if str(t).strip()]
+                if clean:
+                    return clean[:10]
+        except Exception:
+            pass
+
         tags: List[str] = []
         text_lower = text.lower()
 
-        # Color & Hair patterns
-        hair_match = re.findall(r"(black|brown|blonde|silver|white|red|blue|green|purple|pink)\s+hair", text_lower)
-        for h in set(hair_match):
+        hair_match = re.findall(
+            r"(spiky\s+\w+|short\s+\w+|long\s+\w+|black|dark\s+brown|brown|blonde|silver|white|red|blue|green|purple|pink|chestnut)\s+hair",
+            text_lower,
+        )
+        for h in dict.fromkeys(hair_match):
             tags.append(f"{h} hair")
 
-        eye_match = re.findall(r"(amber|brown|blue|green|red|violet|purple|gold|hazel)\s+eyes", text_lower)
-        for e in set(eye_match):
+        eye_match = re.findall(
+            r"(amber|khaki|brown|blue|green|red|violet|purple|gold|hazel|golden)\s+eyes",
+            text_lower,
+        )
+        for e in dict.fromkeys(eye_match):
             tags.append(f"{e} eyes")
 
-        # Clothing / attire patterns
-        for garment in ["school uniform", "suit", "blazer", "hoodie", "kimono", "armor", "jacket", "coat", "tie"]:
+        for garment in (
+            "school uniform", "dark blue blazer", "suit", "blazer", "hoodie",
+            "kimono", "armor", "jacket", "coat", "tie", "slacks", "glasses", "classroom",
+        ):
             if garment in text_lower:
                 tags.append(garment)
 
-        # Style & expression
-        for mood in ["calm expression", "stoic", "smiling", "intense", "cheerful", "mysterious"]:
+        for mood in ("calm expression", "stoic", "smiling", "intense", "cheerful", "mysterious", "blank expression"):
             if mood in text_lower:
                 tags.append(mood)
 
-        return tags[:8]
+        return list(dict.fromkeys(tags))[:12]
 
     @classmethod
     def _extract_quantitative_metrics(cls, text: str) -> Dict[str, Any]:

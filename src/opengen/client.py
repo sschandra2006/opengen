@@ -313,7 +313,11 @@ class DocumentsClient:
             pass
 
         artifacts = {"docx": res["docx_path"], "pdf": res["pdf_path"]}
-        telemetry = {"total_cost_usd": 0.0, "page_count": page_count}
+        telemetry = {
+            "total_cost_usd": 0.0,
+            "page_count": page_count,
+            "harness": self.parent._evaluate_harness_safe("document", {"sections": sections, "executive_summary": executive_summary, "file_path": res["pdf_path"]}),
+        }
 
         self.parent._record_completed_job(
             job_id=job_id,
@@ -581,6 +585,11 @@ class PresentationsClient:
         ]
 
         telemetry = job_tracker.get_aggregate_cost()
+        telemetry["harness"] = self.parent._evaluate_harness_safe(
+            "presentation",
+            {"slides": slides_data, "file_path": target_pptx},
+            tokens_used=int(telemetry.get("output_tokens", 0)),
+        )
         self.parent._record_completed_job(
             job_id=job_id,
             engine="presentation",
@@ -730,8 +739,9 @@ class ImagesClient:
         brand_id: Optional[str] = None,
         seed: Optional[int] = None,
         bypass_cache: bool = False,
+        enable_web_grounding: Optional[bool] = None,
     ) -> ImageResult:
-        """Generates a raster (FLUX/DALL-E) or vector SVG (Recraft) asset into an isolated run directory."""
+        """Generates a raster (FLUX/DALL-E/ComfyUI/Public) or vector SVG (Recraft) asset into an isolated run directory."""
         from opengen.domain.image import ImageRequest
         from opengen.engines.image.engine import ImageEngine
 
@@ -749,10 +759,17 @@ class ImagesClient:
             brand_id=brand_id,
             seed=seed,
             bypass_cache=bypass_cache,
+            enable_web_grounding=enable_web_grounding,
         )
         resp = engine.generate_image(req, output_dir=run_dir)
 
-        telemetry = {"total_cost_usd": resp.cost_usd, "provider": resp.provider_used}
+        telemetry = {
+            "total_cost_usd": resp.cost_usd,
+            "provider": resp.provider_used,
+            "is_fallback": resp.is_fallback,
+            "fallback_reason": resp.fallback_reason,
+            "harness": self.parent._evaluate_harness_safe("image", {"file_path": resp.file_path, "title": req.prompt[:80]}),
+        }
         self.parent._record_completed_job(
             job_id=job_id,
             engine="image",
@@ -1981,11 +1998,7 @@ class OpenGenClient:
     ):
         self.api_key = api_key
         self.default_model = default_model
-        if store is not None:
-            self.job_store = store
-        else:
-            from opengen.queue.job_store import job_store
-            self.job_store = job_store
+        self._job_store = store
         self.session_cost_tracker = CostTracker()
 
         self.documents = DocumentsClient(self)
@@ -2004,6 +2017,18 @@ class OpenGenClient:
         self.search = SearchClient(self)
         self.spreadsheets = SpreadsheetsClient(self)
 
+    @property
+    def job_store(self) -> "JobStore":
+        """Lazily bind the SQLite WAL job store so cold OpenGenClient init stays sub-50ms."""
+        if self._job_store is None:
+            from opengen.queue.job_store import job_store
+            self._job_store = job_store
+        return self._job_store
+
+    @job_store.setter
+    def job_store(self, value: Optional["JobStore"]) -> None:
+        self._job_store = value
+
     def _make_provider_manager(self, job_tracker: CostTracker) -> "ProviderManager":
         """Creates an isolated ProviderManager scoped to a single job."""
         from opengen.providers.manager import ProviderManager
@@ -2012,6 +2037,20 @@ class OpenGenClient:
             api_key=self.api_key,
             cost_tracker=job_tracker,
         )
+
+    def _evaluate_harness_safe(
+        self,
+        engine: str,
+        payload: Dict[str, Any],
+        tokens_used: int = 0,
+    ) -> Dict[str, Any]:
+        """Lightweight 4D harness evaluation attached to job telemetry cleanly."""
+        try:
+            from opengen.creative.universal_harness import UniversalQualityHarness
+            ev = UniversalQualityHarness().evaluate_run(engine=engine, payload=payload, tokens_used=tokens_used)
+            return {"composite_score": ev["composite_score"], "critic_score": ev["critic_score"]}
+        except Exception:
+            return {}
 
     def _record_completed_job(
         self,

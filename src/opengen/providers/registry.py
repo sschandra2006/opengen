@@ -242,7 +242,8 @@ MODEL_REGISTRY: Dict[str, ProviderCapability] = {
         cached_cost_per_m=0.0,
         supports_structured_json=True,
         supports_vision=False,
-        context_window=32000
+        context_window=32000,
+        parameter_tier="small",
     ),
     "ollama/dolphin-llama3:8b": ProviderCapability(
         provider_name="ollama",
@@ -252,7 +253,8 @@ MODEL_REGISTRY: Dict[str, ProviderCapability] = {
         cached_cost_per_m=0.0,
         supports_structured_json=True,
         supports_vision=False,
-        context_window=32000
+        context_window=32000,
+        parameter_tier="small",
     ),
     "ollama/hermes3:8b": ProviderCapability(
         provider_name="ollama",
@@ -262,7 +264,30 @@ MODEL_REGISTRY: Dict[str, ProviderCapability] = {
         cached_cost_per_m=0.0,
         supports_structured_json=True,
         supports_vision=False,
-        context_window=32000
+        context_window=32000,
+        parameter_tier="small",
+    ),
+    "ollama/qwen2.5:14b": ProviderCapability(
+        provider_name="ollama",
+        model_name="qwen2.5:14b",
+        input_cost_per_m=0.0,
+        output_cost_per_m=0.0,
+        cached_cost_per_m=0.0,
+        supports_structured_json=True,
+        supports_vision=False,
+        context_window=32000,
+        parameter_tier="mid",
+    ),
+    "ollama/qwen3:14b": ProviderCapability(
+        provider_name="ollama",
+        model_name="qwen3:14b",
+        input_cost_per_m=0.0,
+        output_cost_per_m=0.0,
+        cached_cost_per_m=0.0,
+        supports_structured_json=True,
+        supports_vision=False,
+        context_window=32000,
+        parameter_tier="mid",
     ),
     "ollama/qwen2.5-coder:32b": ProviderCapability(
         provider_name="ollama",
@@ -272,7 +297,8 @@ MODEL_REGISTRY: Dict[str, ProviderCapability] = {
         cached_cost_per_m=0.0,
         supports_structured_json=True,
         supports_vision=False,
-        context_window=32000
+        context_window=32000,
+        parameter_tier="mid",
     ),
 
     # Custom Local / vLLM / LM Studio Endpoints

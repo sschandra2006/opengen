@@ -17,7 +17,7 @@ class ImageRequest(BaseModel):
     brand_id: Optional[str] = None
     seed: Optional[int] = None
     bypass_cache: bool = False
-    enable_web_grounding: bool = False
+    enable_web_grounding: Optional[bool] = None
 
 class ImageResponse(BaseModel):
     file_path: str

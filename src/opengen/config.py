@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     # Token Reduction & Optimization Configurations (UTRA)
     ENABLE_DENSE_DSL: bool = True
     SURGICAL_REFLECTION_ENABLED: bool = True
-    MAX_STREAM_STOP_TOKENS: list = ["\n\n\n", "```", "<|im_end|>", "<|endoftext|>"]
+    MAX_STREAM_STOP_TOKENS: list = ["<|im_end|>", "<|endoftext|>"]
 
     # API Keys (read from environment)
     GEMINI_API_KEY: Optional[str] = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")

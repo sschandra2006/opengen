@@ -31,6 +31,8 @@ class ImageToolArgs(BaseModel):
     aspect_ratio: str = Field("1:1", description="Aspect ratio: '1:1', '16:9', '9:16', '4:3'")
     style: str = Field("photorealistic", description="Visual style: 'photorealistic', 'cinematic', 'vector'")
     output_format: str = Field("png", description="Output file format: 'png' or 'jpg'")
+    provider: Optional[str] = Field(None, description="Optional visual backend: 'comfy', 'local', 'public', 'flux', 'dalle', 'recraft'")
+    enable_web_grounding: Optional[bool] = Field(None, description="Auto-enrich named characters/topics via live web search")
 
 
 class HandwritingToolArgs(BaseModel):

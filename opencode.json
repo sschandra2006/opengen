@@ -1,6 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "ollama/qwen3:4b",
+  "instructions": [
+    "AGENTS.md",
+    "llms.txt"
+  ],
   "providers": {
     "ollama": {
       "settings": {

@@ -21,7 +21,8 @@ OLLAMA_RANK = (
 
 
 def _probe_nvenc() -> bool:
-    ffmpeg_bin = shutil.which("ffmpeg")
+    from opengen.hardware.bootstrap import ToolchainBootstrapper
+    ffmpeg_bin = ToolchainBootstrapper.resolve_binary("ffmpeg")
     if not ffmpeg_bin:
         return False
     try:
@@ -95,15 +96,18 @@ class CapabilityMatrix:
         ollama_models = _probe_ollama()
         binaries = {
             name: (ToolchainBootstrapper.resolve_binary(name) is not None)
-            for name in ("ffmpeg", "ffprobe", "typst", "bun", "node", "libreoffice", "soffice", "blender", "forma", "manim", "vtracer")
+            for name in ("ffmpeg", "ffprobe", "typst", "bun", "node", "libreoffice", "soffice", "blender", "forma", "manim", "vtracer", "remotion")
         }
         packages = {
             "torch_cuda": _has_cuda(),
             "diffusers": _has_pkg("diffusers"),
             "faster_whisper": _has_pkg("faster_whisper"),
+            "whisperx": _has_pkg("whisperx"),
             "rapidocr": _has_pkg("rapidocr") or _has_pkg("rapidocr_onnxruntime"),
             "docling": _has_pkg("docling"),
             "chatterbox": _has_pkg("chatterbox"),
+            "f5_tts": _has_pkg("f5_tts"),
+            "vtracer_py": _has_pkg("vtracer"),
             "ocria": _has_pkg("ocria"),
             "unlimitedsvg": _has_pkg("unlimitedsvg"),
             "manim_py": _has_pkg("manim"),

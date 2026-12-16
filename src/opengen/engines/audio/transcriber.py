@@ -53,6 +53,7 @@ class LocalAudioTranscriber:
         seg_iter, info = model.transcribe(str(src), language=language, word_timestamps=True)
         segments: List[Dict[str, Any]] = []
         texts: List[str] = []
+        native_words: List[Dict[str, Any]] = []
         for seg in seg_iter:
             txt = str(getattr(seg, "text", "")).strip()
             if txt:
@@ -62,15 +63,58 @@ class LocalAudioTranscriber:
                 "end": round(float(getattr(seg, "end", 0.0)), 2),
                 "text": txt,
             })
+            for w in getattr(seg, "words", None) or []:
+                wtxt = str(getattr(w, "word", "")).strip()
+                if wtxt:
+                    native_words.append({
+                        "word": wtxt,
+                        "start": round(float(getattr(w, "start", 0.0)), 3),
+                        "end": round(float(getattr(w, "end", 0.0)), 3),
+                    })
+        lang = getattr(info, "language", language) or "en"
+        words = cls._align_words_whisperx(str(src), segments, lang, device, caps)
+        if not words:
+            words = native_words or cls.align_words_syllable(segments)
         return {
             "full_text": " ".join(texts).strip(),
             "segments": segments,
-            "words": cls.align_words_syllable(segments),
-            "language": getattr(info, "language", language),
+            "words": words,
+            "language": lang,
             "backend": f"faster_whisper_{compute_type}",
             "is_fallback": False,
             "fallback_reason": None,
         }
+
+    @classmethod
+    def _align_words_whisperx(
+        cls,
+        audio_path: str,
+        segments: List[Dict[str, Any]],
+        language_code: str,
+        device: str,
+        caps: Dict[str, Any],
+    ) -> List[Dict[str, Any]]:
+        """Refines word boundaries using WhisperX forced phoneme alignment when installed."""
+        if not segments or not caps.get("packages", {}).get("whisperx"):
+            return []
+        try:
+            import whisperx
+            align_model, metadata = whisperx.load_align_model(language_code=language_code, device=device)
+            audio = whisperx.load_audio(audio_path)
+            aligned = whisperx.align(segments, align_model, metadata, audio, device, return_char_alignments=False)
+            out: List[Dict[str, Any]] = []
+            for seg in aligned.get("segments", []):
+                for w in seg.get("words", []):
+                    wtxt = str(w.get("word", "")).strip()
+                    if wtxt and "start" in w and "end" in w:
+                        out.append({
+                            "word": wtxt,
+                            "start": round(float(w["start"]), 3),
+                            "end": round(float(w["end"]), 3),
+                        })
+            return out
+        except Exception:
+            return []
 
     @staticmethod
     def _syllable_weight(word: str) -> int:

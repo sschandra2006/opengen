@@ -5,11 +5,28 @@ with high-quality deterministic fallback when offline or in test environments.
 """
 import logging
 from typing import Optional, List
+from pydantic import BaseModel, Field
 from opengen.domain.presentation import (
     PresentationDeckSpec, SlideSpec, SlideCard, ChartSpec, MetricCard,
     BentoCardSpec, SemanticComponentType
 )
+from opengen.hardware.token_budgeter import TokenBudgeter
 from opengen.providers.manager import ProviderManager, provider_manager
+
+
+class _OutlineSlideItem(BaseModel):
+    slide_number: int
+    title: str
+    layout_type: str = "three_column"
+
+
+class _DeckOutlineSpec(BaseModel):
+    topic: str
+    slides: List[_OutlineSlideItem] = Field(default_factory=list)
+
+
+class _SlideChunkResponse(BaseModel):
+    slides: List[SlideSpec] = Field(default_factory=list)
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +73,9 @@ class PresentationPlanner:
             user_prompt += f"\nReference Context:\n{source_materials[:3000]}"
 
         try:
-            deck_spec, telemetry = self.provider_manager.generate_structured(
+            if slide_count > 4:
+                return self._plan_deck_chunked(topic, slide_count, theme_name, user_prompt, system_prompt)
+            deck_spec, _ = self.provider_manager.generate_structured(
                 prompt=user_prompt,
                 response_model=PresentationDeckSpec,
                 system_prompt=system_prompt
@@ -68,6 +87,35 @@ class PresentationPlanner:
             if use_bento:
                 return self._build_deterministic_bento_deck(topic, slide_count, theme_name)
             return self._build_deterministic_deck(topic, slide_count, theme_name)
+
+    def _plan_deck_chunked(
+        self,
+        topic: str,
+        slide_count: int,
+        theme_name: str,
+        user_prompt: str,
+        system_prompt: str,
+    ) -> PresentationDeckSpec:
+        """2-stage outline + 3-slide chunk hydration so 8B models never truncate long decks."""
+        outline, _ = self.provider_manager.generate_structured(
+            prompt=f"Create a concise {slide_count}-slide outline (slide_number, title, layout_type).\n{user_prompt}",
+            response_model=_DeckOutlineSpec,
+            system_prompt="Return ONLY compact JSON matching _DeckOutlineSpec.",
+            task_complexity="trivial_local",
+        )
+        all_slides: List[SlideSpec] = []
+        for batch in TokenBudgeter.chunk_sequence(outline.slides[:slide_count], chunk_size_override=3):
+            batch_desc = ", ".join(f"#{s.slide_number}: {s.title} ({s.layout_type})" for s in batch)
+            chunk_resp, _ = self.provider_manager.generate_structured(
+                prompt=f"{user_prompt}\nHydrate ONLY slides: {batch_desc}",
+                response_model=_SlideChunkResponse,
+                system_prompt=system_prompt,
+                task_complexity="structured_compact",
+            )
+            all_slides.extend(chunk_resp.slides)
+        if not all_slides:
+            raise ValueError("Chunked presentation planning returned zero slides")
+        return PresentationDeckSpec(topic=topic, theme_name=theme_name, slides=all_slides[:slide_count])
 
     def _build_deterministic_bento_deck(
         self,

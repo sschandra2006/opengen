@@ -48,6 +48,7 @@ class ImageGenerateRequest(BaseModel):
     output_format: str = "png"
     provider: Optional[str] = None
     transparent_background: bool = False
+    enable_web_grounding: Optional[bool] = None
 
 
 class HandwritingGenerateRequest(BaseModel):
@@ -334,7 +335,8 @@ def generate_image(req: ImageGenerateRequest):
             style=req.style,
             output_format=req.output_format,
             provider=req.provider,
-            transparent_background=req.transparent_background
+            transparent_background=req.transparent_background,
+            enable_web_grounding=req.enable_web_grounding,
         )
         return {
             "status": "completed",
@@ -345,6 +347,8 @@ def generate_image(req: ImageGenerateRequest):
             "height": res.height,
             "is_vector": res.is_vector,
             "cost_usd": res.cost_usd,
+            "is_fallback": res.is_fallback,
+            "fallback_reason": res.fallback_reason,
             "download_url": f"/api/v1/artifacts/{res.job_id}/{Path(res.file_path).name}/dl"
         }
     except Exception as e:

@@ -266,30 +266,48 @@ function initDirectEngines() {
         });
     }
 
-    // 3. Image Engine
+    // 3. Image Engine (direct /api/v1/images/generate with backend + web-grounding control)
     const imgBtn = document.getElementById("img-btn");
     if (imgBtn) {
         imgBtn.addEventListener("click", async () => {
             const prompt = document.getElementById("img-prompt").value;
             const aspect = document.getElementById("img-aspect").value;
             const style = document.getElementById("img-style").value;
+            const provider = (document.getElementById("img-provider") || {}).value || null;
+            const groundEl = document.getElementById("img-grounding");
+            const enableWebGrounding = groundEl ? groundEl.checked : null;
             const resBox = document.getElementById("img-result");
 
             imgBtn.disabled = true;
-            imgBtn.textContent = "Synthesizing Diffusion Image...";
+            imgBtn.textContent = "Synthesizing Image...";
             resBox.style.display = "block";
-            resBox.innerHTML = "<em>Running generative diffusion pipeline...</em>";
+            resBox.innerHTML = "<em>Running diffusion / vector pipeline...</em>";
 
             try {
-                const res = await fetch("/api/v1/chat", {
+                const res = await fetch("/api/v1/images/generate", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        prompt: `Generate a ${style} image with aspect ratio ${aspect}: ${prompt}`
+                        prompt: prompt,
+                        aspect_ratio: aspect,
+                        style: style,
+                        output_format: style === "vector" ? "svg" : "png",
+                        provider: provider || null,
+                        enable_web_grounding: enableWebGrounding
                     })
                 });
                 const data = await res.json();
-                renderResultArtifacts(resBox, data);
+                renderResultArtifacts(resBox, {
+                    job_id: data.job_id,
+                    is_fallback: data.is_fallback,
+                    fallback_reason: data.fallback_reason,
+                    artifacts: data.download_url ? [{
+                        file_type: style === "vector" ? "svg" : "png",
+                        file_path: data.file_path || "image.png",
+                        file_size_bytes: 1024,
+                        download_url: data.download_url
+                    }] : []
+                });
             } catch (e) {
                 resBox.innerHTML = `<span style="color:red">Failed: ${e.message}</span>`;
             } finally {
@@ -393,7 +411,27 @@ function renderResultArtifacts(container, data) {
         `;
     });
     html += `</div>`;
+    if (data.is_fallback) {
+        html += `<p style="color:#b45309;font-size:0.82rem;margin-top:0.5rem;">Fallback rendered (${escapeHtml(data.fallback_reason || "offline mode")}). Configure a diffusion backend for photorealistic output.</p>`;
+    }
+    if (data.job_id) {
+        html += `<div style="margin-top:0.6rem;font-size:0.85rem;">Rate output: ` +
+            [1, 2, 3, 4, 5].map(n => `<button type="button" onclick="submitJobCsat('${escapeHtml(data.job_id)}', ${n})" style="margin-right:4px;cursor:pointer;">${n}★</button>`).join("") +
+            ` <span id="csat-status-${escapeHtml(data.job_id)}"></span></div>`;
+    }
     container.innerHTML = html;
+}
+
+async function submitJobCsat(jobId, rating) {
+    try {
+        const res = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}/feedback`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rating: rating, accepted: rating >= 3 })
+        });
+        const el = document.getElementById(`csat-status-${jobId}`);
+        if (el && res.ok) el.textContent = `Saved (${rating}/5)`;
+    } catch (_) {}
 }
 
 // -------------------------------------------------------------------------
