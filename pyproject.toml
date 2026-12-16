@@ -83,6 +83,12 @@ packages = ["src/opengen"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "ignore:`torch.jit.script` is deprecated:FutureWarning",
+    "ignore:The `local_dir_use_symlinks` argument is deprecated:UserWarning",
+    "ignore:__array__ implementation doesn't accept a copy keyword:DeprecationWarning",
+]
 norecursedirs = [
     "motion studio",
     "scratch",

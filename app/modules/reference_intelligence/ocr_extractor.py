@@ -4,7 +4,10 @@ Utilizes RapidOCR and PyMuPDF pixmaps to extract text from image-only pages.
 """
 import logging
 from typing import List, Dict, Any, Tuple
-import fitz
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz
 
 logger = logging.getLogger(__name__)
 

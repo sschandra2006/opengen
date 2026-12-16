@@ -2,8 +2,8 @@
 
 > Generated deterministically via AST Graphify Engine (GSD + Ponytail).
 
-- **Source Files:** 229 | **LOC:** 34,283 | **Est. Tokens:** ~408,594
-- **Nodes:** 1,589 | **Edges:** 3,387
+- **Source Files:** 229 | **LOC:** 34,303 | **Est. Tokens:** ~408,812
+- **Nodes:** 1,589 | **Edges:** 3,391
 
 | Subsystem | Files | LOC | Est. Tokens | Classes | Functions |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -11,12 +11,12 @@
 | `engines/audio` | 23 | 3,899 | 47,030 | 27 | 10 |
 | `engines/document` | 30 | 3,897 | 45,614 | 32 | 2 |
 | `engines/motion` | 17 | 2,626 | 31,464 | 28 | 0 |
-| `engines/image` | 19 | 2,082 | 25,858 | 19 | 3 |
+| `engines/image` | 19 | 2,092 | 25,973 | 19 | 3 |
 | `root` | 4 | 2,308 | 25,334 | 24 | 8 |
 | `creative` | 10 | 1,825 | 23,141 | 13 | 7 |
 | `engines/presentation` | 13 | 1,745 | 20,131 | 15 | 1 |
 | `orchestrator` | 7 | 1,541 | 19,665 | 23 | 4 |
-| `graph` | 8 | 1,234 | 15,247 | 10 | 2 |
+| `graph` | 8 | 1,239 | 15,286 | 10 | 2 |
 | `cli` | 2 | 964 | 13,956 | 1 | 46 |
 | `hardware` | 11 | 1,116 | 13,177 | 14 | 8 |
 | `api` | 3 | 1,246 | 12,369 | 34 | 56 |
@@ -30,7 +30,7 @@
 | `engines/spreadsheet` | 2 | 222 | 2,880 | 1 | 0 |
 | `brand` | 3 | 219 | 2,453 | 2 | 0 |
 | `security` | 5 | 174 | 1,873 | 3 | 2 |
-| `queue` | 3 | 168 | 1,804 | 2 | 1 |
+| `queue` | 3 | 173 | 1,868 | 2 | 1 |
 | `telemetry` | 2 | 72 | 771 | 1 | 0 |
 | `engines` | 1 | 16 | 135 | 0 | 0 |
 
@@ -71,7 +71,7 @@
 - `src/opengen/engines/motion/sound_designer.py:15` **`SoundDesigner`** (__init__, extract_sfx_cues_from_project, master_audio_track, _synthesize_fallback_sfx, enhance_video_with_engine, synthesize_room_tone)
 - `src/opengen/engines/social/review_gate.py:18` **`ReviewGate`** (__init__, get_summary, approve, reject, regenerate, publish_approved)
 - `src/opengen/engines/social/universal_video_factory.py:25` **`UniversalVideoFactory`** (__init__, render_reel, _overlay_png_on_video, _render_code_velocity, _render_metric_explainer, _render_split_comparison)
-- `src/opengen/graph/storage.py:17` **`SQLiteGraphStore`** (__init__, _get_connection, _init_db, save_graph, get_graph, get_subgraph)
+- `src/opengen/graph/storage.py:18` **`SQLiteGraphStore`** (__init__, _get_connection, _init_db, save_graph, get_graph, get_subgraph)
 - `src/opengen/skillopt/optimizer.py:39` **`SkillOptimizer`** (__init__, load_ledger, _save_ledger, rollout, propose_edit, step_stratified)
 - `src/opengen/telemetry/cost_tracker.py:9` **`CostTracker`** (__init__, reset, add_report, record_usage, record_local_operation, get_summary)
 - `src/opengen/brand/resolver.py:13` **`BrandKitTokenResolver`** (to_typst_vars, to_css_variables, to_presentation_theme, to_optical_prompt_tokens, to_motion_tokens, to_handwriting_profile)

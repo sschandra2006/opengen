@@ -6,7 +6,10 @@ and placeholders from PDF templates. Uses PyMuPDF with Docling/OCR fallbacks.
 import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
-import fitz  # PyMuPDF
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz  # PyMuPDF
 
 from app.models.template_profile import (
     TemplateProfile, Margins, FontProfile, TableProfile,

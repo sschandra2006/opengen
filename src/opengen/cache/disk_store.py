@@ -2,6 +2,7 @@
 Persistent L2 disk caching using diskcache.FanoutCache.
 Provides fast LRU-evicted caching for template profiles, extractions, and prompt results.
 """
+import atexit
 from pathlib import Path
 from typing import Optional, Any, Dict
 import logging
@@ -107,3 +108,4 @@ class _CacheManagerProxy:
 
 
 cache_manager: DiskCacheManager = _CacheManagerProxy()  # type: ignore
+atexit.register(DiskCacheManager.reset_instance)

@@ -3,11 +3,12 @@ OpenGen Knowledge Graph SQLite Storage Engine.
 Provides persistent, indexed storage for document entity graphs across all generation studios.
 Replaces repeated multi-modal extraction with zero-token cross-studio graph retrieval.
 """
+from contextlib import contextmanager
 import json
 import sqlite3
 import logging
 from pathlib import Path
-from typing import Optional, List, Union, Set
+from typing import Optional, List, Union, Set, Iterator
 from opengen.config import settings
 from opengen.graph.models import KnowledgeGraph, GraphNode, GraphEdge, EntityType
 
@@ -22,10 +23,14 @@ class SQLiteGraphStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
-    def _get_connection(self) -> sqlite3.Connection:
+    @contextmanager
+    def _get_connection(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path), timeout=30.0)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _init_db(self):
         """Initializes tables and high-performance relational indices."""

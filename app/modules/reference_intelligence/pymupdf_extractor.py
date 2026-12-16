@@ -5,7 +5,10 @@ Extracts structured text, tables, and headings with page numbers and confidence 
 import logging
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
-import fitz
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz
 
 from app.models.extracted_info import ExtractedTable
 from app.modules.reference_intelligence.ocr_extractor import OCRExtractor

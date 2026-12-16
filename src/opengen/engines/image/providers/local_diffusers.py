@@ -40,11 +40,18 @@ class LocalDiffusersAdapter(AbstractImageProvider):
                 dtype = torch.float16 if device == "cuda" else torch.float32
 
                 logger.info(f"Loading local diffusion pipeline '{self.model_id}' on {device} ({dtype})...")
-                self._pipe = AutoPipelineForText2Image.from_pretrained(
-                    self.model_id,
-                    torch_dtype=dtype,
-                    variant="fp16" if device == "cuda" else None
-                )
+                try:
+                    self._pipe = AutoPipelineForText2Image.from_pretrained(
+                        self.model_id,
+                        dtype=dtype,
+                        variant="fp16" if device == "cuda" else None,
+                    )
+                except TypeError:
+                    self._pipe = AutoPipelineForText2Image.from_pretrained(
+                        self.model_id,
+                        torch_dtype=dtype,
+                        variant="fp16" if device == "cuda" else None,
+                    )
                 self._pipe.to(device)
                 if device == "cuda":
                     _, _, _, diff_cfg = hardware_governor.get_image_plan()
@@ -94,9 +101,12 @@ class LocalDiffusersAdapter(AbstractImageProvider):
             "guidance_scale": guidance,
         }
         if request.seed is not None:
-            import torch
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            generator_kwargs["generator"] = torch.Generator(device=device).manual_seed(int(request.seed))
+            try:
+                import torch
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+                generator_kwargs["generator"] = torch.Generator(device=device).manual_seed(int(request.seed))
+            except ImportError:
+                pass
         if request.negative_prompt and guidance > 1.0:
             generator_kwargs["negative_prompt"] = request.negative_prompt
 

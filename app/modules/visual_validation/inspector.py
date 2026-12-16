@@ -5,7 +5,10 @@ margin violations, and broken tables using PyMuPDF.
 """
 import logging
 from typing import List, Dict, Any, Optional
-import fitz
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz
 
 from app.models.validation_report import (
     FormattingValidationReport, PageVisualInspection, VisualIssue

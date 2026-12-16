@@ -44,6 +44,7 @@ def test_clip_compact_expansion_and_auto_grounding_entity_retention():
 
 
 def test_local_diffusers_uses_turbo_steps_and_seed(monkeypatch):
+    import sys
     monkeypatch.setenv("OPENGEN_LOCAL_TURBO_STEPS", "4")
     fake_img = MagicMock()
 
@@ -53,16 +54,21 @@ def test_local_diffusers_uses_turbo_steps_and_seed(monkeypatch):
 
     fake_img.save.side_effect = _save
     fake_pipe = MagicMock(return_value=SimpleNamespace(images=[fake_img]))
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: False),
+        Generator=lambda device="cpu": SimpleNamespace(manual_seed=lambda s: f"gen:{device}:{s}"),
+    )
 
     adapter = LocalDiffusersAdapter()
     adapter._pipe = fake_pipe
     req = ImageRequest(prompt="test portrait", aspect_ratio="1:1", seed=42)
-    raw, mime, cost = adapter.generate(req)
+    with patch.dict(sys.modules, {"torch": fake_torch}):
+        raw, mime, cost = adapter.generate(req)
     assert mime == "image/png" and cost == 0.0 and len(raw) > 20
     call_kwargs = fake_pipe.call_args.kwargs
     assert call_kwargs["num_inference_steps"] == 4
     assert call_kwargs["guidance_scale"] == 0.0
-    assert "generator" in call_kwargs
+    assert call_kwargs["generator"] == "gen:cpu:42"
 
 
 def test_audio_engine_wires_f5_tts_for_voice_cloning(tmp_path):

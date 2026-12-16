@@ -2,11 +2,12 @@
 Persistent SQLite Job Ledger for tracking per-generation status, artifacts,
 and isolated cost telemetry across all 4 engines.
 """
+from contextlib import contextmanager
 import json
 import sqlite3
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 from datetime import datetime, timezone
 
 from opengen.config import settings
@@ -26,34 +27,38 @@ class JobStore:
     def db_path(self) -> Path:
         return self._explicit_db_path or settings.JOBS_DB_PATH
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         p = self.db_path
         p.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(p), timeout=5.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        key = str(p.resolve())
-        if key not in self._initialized_paths:
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA busy_timeout=5000;")
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS jobs (
-                    job_id TEXT PRIMARY KEY,
-                    engine TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    current_step TEXT NOT NULL,
-                    progress_percentage INTEGER NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL,
-                    artifacts_json TEXT NOT NULL,
-                    telemetry_json TEXT NOT NULL,
-                    error_message TEXT,
-                    clarifications_json TEXT,
-                    metadata_json TEXT NOT NULL
-                )
-            """)
-            conn.commit()
-            self._initialized_paths.add(key)
-        return conn
+        try:
+            key = str(p.resolve())
+            if key not in self._initialized_paths:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA busy_timeout=5000;")
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS jobs (
+                        job_id TEXT PRIMARY KEY,
+                        engine TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        current_step TEXT NOT NULL,
+                        progress_percentage INTEGER NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        artifacts_json TEXT NOT NULL,
+                        telemetry_json TEXT NOT NULL,
+                        error_message TEXT,
+                        clarifications_json TEXT,
+                        metadata_json TEXT NOT NULL
+                    )
+                """)
+                conn.commit()
+                self._initialized_paths.add(key)
+            yield conn
+        finally:
+            conn.close()
 
     def save_job(self, record: JobRecord):
         record.updated_at = datetime.now(timezone.utc)
