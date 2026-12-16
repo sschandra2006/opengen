@@ -61,6 +61,7 @@ def test_dynamic_model_auto_resolution(monkeypatch):
     # 6. Completely offline / no cloud keys configured -> local Ollama fallback
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("OPENGEN_DEFAULT_PRIMARY_MODEL", raising=False)
+    monkeypatch.delenv("OPENGEN_BASE_URL", raising=False)
     assert resolve_default_model() == "ollama/huihui_ai/qwen2.5-abliterated:7b"
 
 

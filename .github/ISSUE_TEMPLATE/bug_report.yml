@@ -1,0 +1,27 @@
+name: Bug Report
+description: Report a bug in OpenGen engines, routing, CLI, REST API, or MCP server
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment & Capability Output
+      description: Paste output of `opengen doctor` or `python -c "import opengen; print(opengen.__version__)"`
+      placeholder: "OS, Python version, hardware tier, active model..."
+    validations:
+      required: true

@@ -159,7 +159,7 @@ class BentoSlideCompiler:
       width: 1920px;
       height: 1080px;
       background: {p_bg};
-      border: 1px solid {p_border};
+      border: 0.5pt solid rgba(255, 255, 255, 0.08);
       padding: 90px 100px;
       display: flex;
       flex-direction: column;
@@ -213,7 +213,7 @@ class BentoSlideCompiler:
       background: {p_surface};
       border-radius: 16px;
       padding: 36px;
-      border: 1px solid {p_border};
+      border: 0.5pt solid rgba(255, 255, 255, 0.08);
       display: flex;
       flex-direction: column;
       justify-content: flex-start;

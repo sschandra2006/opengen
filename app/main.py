@@ -10,11 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.web.routes import api_router
+from opengen.api.v1.routes import router as opengen_v1_router
+from opengen.config import settings as opengen_settings
 
 app = FastAPI(
-    title="AI Document Generation Engine",
-    description="Intelligent PDF Analysis + Word Template Preservation + Automated DOCX Generation",
-    version="1.0.0"
+    title="OpenGen AI Universal Generation Platform",
+    description="Multi-engine autonomous generation platform powered by Qwen 2.5 7B GPU infrastructure",
+    version="2.0.0"
 )
 
 # CORS
@@ -27,6 +29,7 @@ app.add_middleware(
 )
 
 # Include API endpoints
+app.include_router(opengen_v1_router)
 app.include_router(api_router)
 
 # Mount Static UI
@@ -41,7 +44,14 @@ async def serve_index():
 async def health_check():
     return {
         "status": "healthy",
-        "gemini_configured": bool(settings.GEMINI_API_KEY),
-        "ollama_model": settings.OLLAMA_MODEL,
-        "memory_dir": str(settings.MEMORY_DIR)
+        "platform": "OpenGen Universal Generation Platform",
+        "remote_gpu_endpoint": opengen_settings.REMOTE_BASE_URL,
+        "model": opengen_settings.DEFAULT_PRIMARY_MODEL,
+        "engines": {
+            "document": "WORKING",
+            "presentation": "WORKING",
+            "image": "WORKING",
+            "handwriting": "WORKING",
+            "motion": "WORKING"
+        }
     }

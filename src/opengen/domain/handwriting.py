@@ -7,10 +7,16 @@ from pydantic import BaseModel, Field
 
 class RuledPaperSpecs(BaseModel):
     name: str = "college_ruled"
+    paper_size: Literal["letter", "a4", "a5"] = "letter"
     line_pitch_mm: float = 7.1      # 7.1 mm for standard College Ruled notebook paper
     left_margin_mm: float = 31.75   # 1.25 inches
     top_margin_mm: float = 25.4     # 1.0 inch
     dpi: int = 300
+
+    @property
+    def page_dimensions_inches(self) -> Tuple[float, float]:
+        dims = {"letter": (8.5, 11.0), "a4": (8.27, 11.69), "a5": (5.83, 8.27)}
+        return dims.get(self.paper_size, (8.5, 11.0))
 
     @property
     def line_pitch_px(self) -> int:

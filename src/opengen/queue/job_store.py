@@ -20,6 +20,7 @@ class JobStore:
 
     def __init__(self, db_path: Optional[Path] = None):
         self._explicit_db_path = db_path
+        self._initialized_paths: set = set()
 
     @property
     def db_path(self) -> Path:
@@ -28,25 +29,30 @@ class JobStore:
     def _connect(self) -> sqlite3.Connection:
         p = self.db_path
         p.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(p), check_same_thread=False)
+        conn = sqlite3.connect(str(p), timeout=5.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS jobs (
-                job_id TEXT PRIMARY KEY,
-                engine TEXT NOT NULL,
-                status TEXT NOT NULL,
-                current_step TEXT NOT NULL,
-                progress_percentage INTEGER NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                artifacts_json TEXT NOT NULL,
-                telemetry_json TEXT NOT NULL,
-                error_message TEXT,
-                clarifications_json TEXT,
-                metadata_json TEXT NOT NULL
-            )
-        """)
-        conn.commit()
+        key = str(p.resolve())
+        if key not in self._initialized_paths:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA busy_timeout=5000;")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS jobs (
+                    job_id TEXT PRIMARY KEY,
+                    engine TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    current_step TEXT NOT NULL,
+                    progress_percentage INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    artifacts_json TEXT NOT NULL,
+                    telemetry_json TEXT NOT NULL,
+                    error_message TEXT,
+                    clarifications_json TEXT,
+                    metadata_json TEXT NOT NULL
+                )
+            """)
+            conn.commit()
+            self._initialized_paths.add(key)
         return conn
 
     def save_job(self, record: JobRecord):

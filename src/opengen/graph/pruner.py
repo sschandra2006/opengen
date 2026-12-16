@@ -82,3 +82,9 @@ class SubgraphPruner:
             "node_count": len(subgraph.nodes),
             "edge_count": len(subgraph.edges)
         }
+
+    @classmethod
+    def rank_entities(cls, query: str, candidates: List[str], top_k: int = 5) -> List[Dict[str, Any]]:
+        """Ranks candidate entities against a prompt intent using local CPU semantic embeddings."""
+        from opengen.graph.semantic_ranker import OnnxSemanticRanker
+        return OnnxSemanticRanker.rank_candidates(query=query, candidates=candidates, top_k=top_k)

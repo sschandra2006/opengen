@@ -1,43 +1,79 @@
 """
 Multi-Glyph Contextual Alternate Bank for Engine D.
-Provides 5-8 distinct handwritten glyph variations per character,
-guaranteeing that no identical glyph variant appears within 3 characters.
+Searches workspace assets/fonts/, OPENGEN_HANDWRITING_FONT, and natural
+cursive OS TrueType fonts instead of relying on calibri.ttf, guaranteeing
+that no identical glyph variant appears within 3 characters.
 """
-from typing import Dict, List
+import os
+from pathlib import Path
+from typing import Dict, List, Optional
 from PIL import ImageFont
+
+_CURSIVE_CANDIDATES = (
+    "segoepr.ttf",
+    "segoeprb.ttf",
+    "BRUSHSCI.TTF",
+    "comic.ttf",
+    "Caveat-Regular.ttf",
+    "DancingScript-Regular.ttf",
+    "PatrickHand-Regular.ttf",
+)
+
 
 class GlyphVariantBank:
     """Selects contextual glyph alternates ensuring natural human irregularity."""
 
     def __init__(self, font_size: int = 24):
         self.font_size = font_size
-        self._font_cache = {}
+        self._font_cache: Dict[int, ImageFont.FreeTypeFont] = {}
+        self.resolved_font_path: Optional[str] = self._discover_handwriting_font()
+
+    @staticmethod
+    def _discover_handwriting_font() -> Optional[str]:
+        env_font = os.getenv("OPENGEN_HANDWRITING_FONT", "").strip()
+        if env_font and Path(env_font).exists():
+            return env_font
+
+        search_dirs = [
+            Path.cwd() / "assets" / "fonts",
+            Path(__file__).resolve().parents[4] / "assets" / "fonts",
+            Path("C:/Windows/Fonts"),
+            Path("/usr/share/fonts"),
+        ]
+        for directory in search_dirs:
+            if not directory.exists():
+                continue
+            for name in _CURSIVE_CANDIDATES:
+                cand = directory / name
+                if cand.exists():
+                    return str(cand)
+            if directory.name == "fonts" and directory.parent.name == "assets":
+                any_ttf = next(directory.glob("*.ttf"), None)
+                if any_ttf:
+                    return str(any_ttf)
+        return None
 
     def get_glyph_variant_id(self, char: str, index: int, previous_variants: List[int]) -> int:
-        """
-        Deterministically selects a variant ID (1 through 6) ensuring it doesn't
-        repeat any of the last 3 variants used for this character.
-        """
+        """Selects a deterministic contextual variant ID (1..6) avoiding recent repeats."""
         char_hash = hash((char, index))
-        available_variants = [v for v in range(1, 7) if v not in previous_variants[-3:]]
-        if not available_variants:
-            available_variants = list(range(1, 7))
-
-        chosen_variant = available_variants[abs(char_hash) % len(available_variants)]
-        return chosen_variant
+        available = [v for v in range(1, 7) if v not in previous_variants[-3:]] or list(range(1, 7))
+        return available[abs(char_hash) % len(available)]
 
     def get_font_for_char(self, char: str, index: int, history: Dict[str, List[int]]):
-        """Returns TrueType font instance with slight size perturbation."""
+        """Returns cached handwriting TrueType font with micro size perturbation."""
         prev = history.setdefault(char, [])
         variant_id = self.get_glyph_variant_id(char, index, prev)
         prev.append(variant_id)
 
-        # Micro font size variation (+/- 1pt)
-        size_noise = (variant_id % 3) - 1
-        effective_size = max(18, self.font_size + size_noise)
+        effective_size = max(18, self.font_size + ((variant_id % 3) - 1))
+        if effective_size in self._font_cache:
+            return self._font_cache[effective_size]
 
-        # Use clean default system font with variation simulation
-        try:
-            return ImageFont.truetype("calibri.ttf", effective_size)
-        except Exception:
-            return ImageFont.load_default()
+        if self.resolved_font_path:
+            try:
+                loaded = ImageFont.truetype(self.resolved_font_path, effective_size)
+                self._font_cache[effective_size] = loaded
+                return loaded
+            except Exception:
+                pass
+        return ImageFont.load_default()

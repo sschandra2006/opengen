@@ -22,3 +22,4 @@ class ProviderCapability(BaseModel):
     supports_structured_json: bool = True
     supports_vision: bool = False
     context_window: int = 128000
+    parameter_tier: str = "frontier"  # tiny | small | mid | frontier

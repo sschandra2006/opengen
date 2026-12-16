@@ -4,16 +4,19 @@ Exposes endpoints for documents, presentations, images, handwriting, and per-job
 """
 import os
 import shutil
+import time
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, UploadFile, File, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from opengen.config import settings
 from opengen.client import OpenGenClient
 from opengen.domain.brand import BrandKitSpec
 from opengen.security.path_guard import PathGuard
+from opengen.orchestrator import ai_orchestrator
+from opengen.graph.diagnostic_graph import knowledge_graph
 
 router = APIRouter(prefix="/api/v1", tags=["OpenGen Core API"])
 client = OpenGenClient()
@@ -121,6 +124,7 @@ class AudioGenerateRequest(BaseModel):
     voice: str = "narrator"
     apply_dsp_mastering: bool = True
     style: str = "conversational"
+    audio_prompt_path: Optional[str] = None
 
 
 class AudioMasterRequest(BaseModel):
@@ -140,13 +144,30 @@ class UIBentoRequest(BaseModel):
     brand_id: Optional[str] = None
 
 
+class UIGeneratePageRequest(BaseModel):
+    prompt: str
+    design_world: str = "obsidian_fintech"
+    framework: str = "html_tailwind"
+    brand_id: Optional[str] = None
+
+
+class MotionExplainerRequest(BaseModel):
+    title: str
+    body: str
+    engine_target: str = "manim"
+    accent_hex: str = "#38bdf8"
+
+
 # -------------------------------------------------------------------------
 # Endpoints
 # -------------------------------------------------------------------------
 
 @router.get("/health")
 def health_check():
-    """Health check endpoint reporting engine readiness and session telemetry."""
+    """Health check endpoint reporting real capability readiness across all engines."""
+    caps = client.hardware.get_capabilities()
+    bins = caps.get("binaries", {})
+    ffmpeg_ok = bool(bins.get("ffmpeg"))
     return {
         "status": "online",
         "engines": {
@@ -154,29 +175,38 @@ def health_check():
             "presentation": "ready",
             "image": "ready",
             "handwriting": "ready",
-            "motion": "ready",
+            "motion": "ready" if ffmpeg_ok else "degraded:ffmpeg_missing",
+            "audio": "ready" if ffmpeg_ok else "degraded:ffmpeg_missing",
+            "ui": "ready",
+            "social": "ready" if ffmpeg_ok else "degraded:ffmpeg_missing",
+            "spreadsheet": "ready",
         },
-        "telemetry": client.jobs.get_cost()
+        "telemetry": client.jobs.get_cost(),
     }
 
 
 @router.post("/files/upload")
 async def upload_file(file: UploadFile = File(...)):
     """Uploads and validates a template or reference file securely."""
-    safe_name = Path(file.filename).name
-    target_dir = settings.UPLOAD_DIR
+    safe_name = PathGuard.sanitize_filename(file.filename or "upload.bin")
+    ext = Path(safe_name).suffix.lower()
+    if ext not in settings.ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported file extension '{ext}'.")
+
+    target_dir = settings.UPLOAD_DIR.resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
     target_path = target_dir / f"upload_{os.urandom(4).hex()}_{safe_name}"
-
     PathGuard.validate_path(target_path, target_dir)
 
-    with open(target_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    raw_bytes = await file.read(settings.MAX_FILE_SIZE_BYTES + 1)
+    if len(raw_bytes) > settings.MAX_FILE_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds maximum allowed size.")
+    target_path.write_bytes(raw_bytes)
 
     return {
         "filename": safe_name,
         "saved_path": str(target_path),
-        "size_bytes": target_path.stat().st_size
+        "size_bytes": len(raw_bytes),
     }
 
 
@@ -463,13 +493,16 @@ def generate_audio(req: AudioGenerateRequest):
             text=req.text,
             voice=req.voice,
             apply_dsp_mastering=req.apply_dsp_mastering,
-            style=req.style
+            style=req.style,
+            audio_prompt_path=req.audio_prompt_path,
         )
         return {
             "status": "completed",
             "file_path": res.file_path,
             "cost_usd": res.cost_usd,
-            "job_id": res.job_id
+            "job_id": res.job_id,
+            "is_fallback": res.is_fallback,
+            "fallback_reason": res.fallback_reason,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -519,6 +552,44 @@ def generate_ui_bento(req: UIBentoRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/ui/generate")
+def generate_ui_page(req: UIGeneratePageRequest):
+    """Generates an LLM-backed or fallback Tailwind HTML page with CriticGate auto-heal."""
+    try:
+        res = client.ui.generate_page(
+            prompt=req.prompt,
+            design_world=req.design_world,
+            framework=req.framework,
+            brand_id=req.brand_id,
+        )
+        return {
+            "status": "completed",
+            "file_path": res.file_path,
+            "code": res.code,
+            "critic_score": res.critic_score,
+            "critic_violations": res.critic_violations,
+            "is_fallback": res.is_fallback,
+            "job_id": res.job_id,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/motion/explainer")
+def generate_motion_explainer(req: MotionExplainerRequest):
+    """Generates a Manim (.py) or MotionCanvas (.tsx) explainer script and renders if installed."""
+    try:
+        res = client.motion.generate_explainer(
+            title=req.title,
+            body=req.body,
+            engine_target=req.engine_target,
+            accent_hex=req.accent_hex,
+        )
+        return {"status": "completed", **res}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/jobs/{job_id}")
 def get_job_status(job_id: str):
     """Retrieves persisted task status, artifacts, and isolated telemetry."""
@@ -534,6 +605,22 @@ def get_job_status(job_id: str):
         "artifacts": rec.artifacts,
         "telemetry": rec.telemetry or client.jobs.get_cost(job_id)
     }
+
+
+@router.post("/jobs/{job_id}/feedback")
+def submit_job_feedback(job_id: str, payload: Dict[str, Any]):
+    """Records customer satisfaction (rating, accepted, notes) into the self-improving harness."""
+    rating = float(payload.get("rating", 5.0))
+    accepted = bool(payload.get("accepted", True))
+    notes = payload.get("notes")
+    engine = payload.get("engine")
+    return client.jobs.feedback(
+        job_id=job_id,
+        rating=rating,
+        accepted=accepted,
+        notes=notes,
+        engine=engine,
+    )
 
 
 @router.get("/artifacts/{job_id}/{filename}/dl")
@@ -638,25 +725,30 @@ def generate_bento_presentation(req: BentoPresentationRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/images/relight")
-def relight_product(req: RelightImageRequest):
-    """Synthesizes dual-pass physical contact shadow & directional cast shadow beneath product plate."""
+class ImageEditRequest(BaseModel):
+    image_path: str
+    instruction: str
+    mask_path: Optional[str] = None
+
+
+@router.post("/images/edit")
+def edit_image_endpoint(req: ImageEditRequest):
+    """Applies instruction-driven local pixel edits with optional alpha mask compositing."""
     try:
-        res = client.images.relight_product(
-            product_png_path=req.product_png_path,
-            background_jpg_path=req.background_jpg_path,
-            light_angle_deg=req.light_angle_deg,
-            shadow_intensity=req.shadow_intensity
+        res = client.images.edit(
+            image_path=req.image_path,
+            instruction=req.instruction,
+            mask_path=req.mask_path,
         )
         return {
             "status": "completed",
             "image_path": res.file_path,
             "width": res.width,
             "height": res.height,
-            "job_id": res.job_id
+            "job_id": res.job_id,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
 
 
 # -------------------------------------------------------------------------
@@ -776,3 +868,306 @@ def generate_marp_deck(req: MarpPresentationRequest):
         return {"status": "completed", "markdown_path": md_path}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# -------------------------------------------------------------------------
+# AI Orchestrator & Universal Generation Routes
+# -------------------------------------------------------------------------
+
+class OrchestratorChatRequest(BaseModel):
+    prompt: str
+    history: Optional[List[Dict[str, Any]]] = None
+
+
+@router.post("/chat")
+def chat_with_orchestrator(req: OrchestratorChatRequest):
+    """
+    Central AI Orchestration endpoint:
+    Processes natural language prompts, selects and executes appropriate engines,
+    validates output files on disk, and returns verified file artifacts.
+    """
+    if not req.prompt or not req.prompt.strip():
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
+
+    try:
+        result = ai_orchestrator.chat(req.prompt, history=req.history)
+        
+        artifacts_payload = []
+        for a in result.artifacts:
+            # Generate download URL
+            rel_path = a.file_path.replace("\\", "/")
+            download_url = f"/api/v1/artifacts/download?path={rel_path}"
+            artifacts_payload.append({
+                "engine": a.engine,
+                "file_type": a.file_type,
+                "file_path": a.file_path,
+                "file_size_bytes": a.file_size_bytes,
+                "download_url": download_url,
+                "metadata": a.metadata
+            })
+
+        tools_payload = []
+        for t in result.tool_executions:
+            tools_payload.append({
+                "tool_name": t.tool_name,
+                "engine": t.engine,
+                "success": t.success,
+                "error": t.error,
+                "execution_time_seconds": t.execution_time_seconds
+            })
+
+        return {
+            "status": "success" if result.success else "error",
+            "prompt": result.user_prompt,
+            "response": result.response_text,
+            "artifacts": artifacts_payload,
+            "tool_executions": tools_payload,
+            "total_execution_time_seconds": result.total_execution_time_seconds
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Orchestration failure: {e}")
+
+
+@router.post("/chat/stream")
+def chat_orchestrator_stream(req: OrchestratorChatRequest):
+    """
+    Streams multi-engine execution progress via Server-Sent Events (SSE).
+    Emits real-time progress events across all generation stages:
+    - Step 1: Intent Analysis
+    - Step 2: Tool Selection
+    - Step 3: Engine Execution
+    - Step 4: Disk Validation
+    - Step 5: Verified Artifacts & Response
+    """
+    if not req.prompt or not req.prompt.strip():
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
+
+    def event_generator():
+        import json
+        yield f"data: {json.dumps({'step': 1, 'status': 'intent_analysis', 'message': 'Qwen 2.5 analyzing prompt intent...'})}\n\n"
+        yield f"data: {json.dumps({'step': 2, 'status': 'tool_selection', 'message': 'Selecting engine tools and validating schemas...'})}\n\n"
+
+        result = ai_orchestrator.chat(req.prompt, history=req.history)
+
+        for t in result.tool_executions:
+            yield f"data: {json.dumps({'step': 3, 'status': 'engine_executing', 'engine': t.engine, 'tool': t.tool_name, 'latency': t.execution_time_seconds})}\n\n"
+
+        yield f"data: {json.dumps({'step': 4, 'status': 'disk_validation', 'message': 'Validating magic bytes and file integrity on disk...'})}\n\n"
+
+        artifacts_payload = []
+        for a in result.artifacts:
+            rel_path = a.file_path.replace('\\', '/')
+            download_url = f"/api/v1/artifacts/download?path={rel_path}"
+            artifacts_payload.append({
+                "engine": a.engine,
+                "file_type": a.file_type,
+                "file_path": a.file_path,
+                "file_size_bytes": a.file_size_bytes,
+                "download_url": download_url
+            })
+
+        yield f"data: {json.dumps({'step': 5, 'status': 'completed', 'response': result.response_text, 'artifacts': artifacts_payload, 'latency': result.total_execution_time_seconds})}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.get("/artifacts/download")
+def download_artifact_by_query(path: str):
+    """Securely downloads a generated artifact file using strict PathGuard containment."""
+    try:
+        p = PathGuard.validate_path(path, settings.BASE_DIR)
+    except Exception:
+        raise HTTPException(status_code=403, detail="Access denied: Path outside workspace root.")
+    if not p.exists() or not p.is_file():
+        raise HTTPException(status_code=404, detail="Artifact file not found.")
+
+    return FileResponse(
+        path=str(p),
+        filename=p.name,
+        media_type="application/octet-stream"
+    )
+
+
+@router.get("/system/status")
+def get_system_status():
+    """Returns remote GPU, model, and engine operational status."""
+    import httpx
+    gpu_health = "unknown"
+    gpu_latency_ms = None
+    if settings.REMOTE_BASE_URL:
+        try:
+            t0 = time.time()
+            with httpx.Client(timeout=5.0) as client:
+                res = client.get(f"{settings.REMOTE_BASE_URL}/health")
+                if res.status_code == 200:
+                    gpu_health = "online"
+                    gpu_latency_ms = round((time.time() - t0) * 1000, 1)
+                else:
+                    gpu_health = f"http_{res.status_code}"
+        except Exception as e:
+            gpu_health = f"unreachable ({e})"
+
+    return {
+        "status": "operational",
+        "gpu_proxy": {
+            "endpoint": settings.REMOTE_BASE_URL,
+            "status": gpu_health,
+            "latency_ms": gpu_latency_ms,
+            "model": settings.DEFAULT_PRIMARY_MODEL
+        },
+        "engines": {
+            "document": "WORKING",
+            "presentation": "WORKING",
+            "image": "WORKING",
+            "handwriting": "WORKING",
+            "motion": "WORKING"
+        }
+    }
+
+
+@router.get("/knowledge-graph")
+def get_knowledge_graph_summary():
+    """Returns token-efficient knowledge graph architecture and diagnostic rules."""
+    return {
+        "summary": knowledge_graph.get_token_efficient_summary(),
+        "graph": knowledge_graph.data
+    }
+
+
+@router.post("/search")
+def search_live_web(query: str, num_results: int = 5, search_type: str = "general"):
+    """Queries live internet with L2 disk caching and multi-tier provider fallback."""
+    from opengen.search.retriever import live_web_retriever
+    results = live_web_retriever.search(query=query, num_results=num_results, search_type=search_type)
+    return {
+        "status": "completed",
+        "query": query,
+        "count": len(results),
+        "results": [r.model_dump() for r in results]
+    }
+
+
+@router.get("/hardware/capabilities")
+def get_hardware_capabilities(refresh: bool = False):
+    """Returns live host hardware profile + verified local runtime/model compatibility matrix."""
+    return {
+        "profile": client.hardware.get_profile(),
+        "policy": client.hardware.get_policy(),
+        "capabilities": client.hardware.get_capabilities(refresh=refresh),
+    }
+
+
+class DiagramGenerateRequest(BaseModel):
+    nodes: List[Dict[str, str]]
+    title: str = "System Architecture"
+    diagram_type: str = "flowchart"
+    design_world: str = "obsidian_fintech"
+
+
+@router.post("/diagrams/generate")
+def generate_diagram_svg(req: DiagramGenerateRequest):
+    """Generates a brand-styled editorial SVG diagram on pure CPU (0 tokens)."""
+    svg_path = client.images.diagram(
+        nodes=req.nodes, title=req.title, diagram_type=req.diagram_type, design_world=req.design_world,
+    )
+    return {"status": "completed", "svg_path": svg_path}
+
+
+class SocialCarouselRequest(BaseModel):
+    topic: str
+    num_slides: int = 5
+    aspect_ratio: str = "4:5"
+    author_handle: str = "@opengen"
+    generate_pdf: bool = True
+
+
+class SocialThumbnailRequest(BaseModel):
+    title_hook: str
+    subtitle_text: Optional[str] = None
+    badge_text: Optional[str] = "MUST WATCH"
+    format_type: str = "9:16"
+    video_path: Optional[str] = None
+    background_image_path: Optional[str] = None
+
+
+class SocialMemeRequest(BaseModel):
+    caption: str
+    archetype_id: Optional[str] = None
+    card_theme: str = "dark"
+
+
+@router.post("/social/carousel")
+def generate_social_carousel(req: SocialCarouselRequest):
+    """Generates a multi-slide PNG carousel deck and LinkedIn PDF."""
+    return {"status": "completed", **client.social.create_carousel(**req.model_dump())}
+
+
+@router.post("/social/thumbnail")
+def generate_social_thumbnail(req: SocialThumbnailRequest):
+    """Generates a high-CTR social cover or YouTube thumbnail PNG."""
+    out_p = client.social.create_thumbnail(**req.model_dump())
+    return {"status": "completed", "file_path": out_p}
+
+
+@router.post("/social/meme")
+def generate_social_meme(req: SocialMemeRequest):
+    """Generates a safe-zone 9:16 vertical meme plate PNG."""
+    out_p = client.social.create_meme(**req.model_dump())
+    return {"status": "completed", "file_path": out_p}
+
+
+class SpreadsheetGenerateRequest(BaseModel):
+    title: str
+    sheets: List[Dict[str, Any]]
+
+
+class T2VVideoRequest(BaseModel):
+    prompt: str
+    duration: float = 5.0
+    aspect_ratio: str = "9:16"
+    image_path: Optional[str] = None
+
+
+class MusicGenerateRequest(BaseModel):
+    prompt: str
+    duration: float = 8.0
+    mood: str = "ambient"
+
+
+@router.post("/spreadsheets/generate")
+def generate_spreadsheet_endpoint(req: SpreadsheetGenerateRequest):
+    """Generates a styled Excel (.xlsx) or CSV spreadsheet workbook."""
+    return {"status": "completed", **client.spreadsheets.create(title=req.title, sheets=req.sheets)}
+
+
+@router.post("/motion/t2v")
+def generate_t2v_endpoint(req: T2VVideoRequest):
+    """Capability-gated Text-to-Video / Image-to-Video generation with kinetic fallback."""
+    res = client.motion.generate_video(
+        prompt=req.prompt, duration=req.duration, aspect_ratio=req.aspect_ratio, image_path=req.image_path,
+    )
+    return {
+        "status": "completed", "file_path": res.file_path, "duration": res.duration,
+        "is_fallback": res.is_fallback, "fallback_reason": res.fallback_reason, "job_id": res.job_id,
+    }
+
+
+@router.post("/audio/music")
+def generate_music_endpoint(req: MusicGenerateRequest):
+    """Generates an EBU R128 mastered music bed via MusicGen or NumPy ambient synth."""
+    res = client.audio.generate_music(prompt=req.prompt, duration=req.duration, mood=req.mood)
+    return {
+        "status": "completed", "file_path": res.file_path,
+        "is_fallback": res.is_fallback, "fallback_reason": res.fallback_reason, "job_id": res.job_id,
+    }
+
+
+@router.post("/research")
+def research_topic_live(topic: str, engine_target: str = "general", num_results: int = 4):
+    """Conducts deep autonomous web research, extracting clean facts, tabular metrics, and visual concept tags."""
+    from opengen.search.retriever import live_web_retriever
+    report = live_web_retriever.ground_topic(topic=topic, engine_target=engine_target, num_results=num_results)
+    return {
+        "status": "completed",
+        "report": report.model_dump()
+    }

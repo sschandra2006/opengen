@@ -18,12 +18,18 @@ from opengen.engines.motion.adapter import MotionSubprocessAdapter
 from opengen.creative.onetake_cutter import OneTakeCutter
 from opengen.creative.collage_broll import CollageBRollGenerator
 from opengen.creative.timeline_export import NLETimelineExporter
+from opengen.creative.loop_synthesizer import SeamlessLoopSynthesizer
+from opengen.creative.retake_scrubber import RetakeScrubber
+from opengen.engines.motion.film_stylist import FilmStyleEngine
+from opengen.engines.motion.shotcraft import ShotcraftCatalog
+from opengen.engines.motion.broll_cutaway import BRollCutawayEngine
+from opengen.engines.motion.spring_physics import SpringMotionEngine
 
 logger = logging.getLogger(__name__)
 
 
 class MotionEngine:
-    """Master generation engine for Engine 5: Motion Graphics Studio."""
+    """Master generation engine for Engine 4: Motion Graphics Studio."""
 
     def __init__(self, provider_mgr=None):
         self.provider_mgr = provider_mgr
@@ -35,6 +41,12 @@ class MotionEngine:
         self.adapter = MotionSubprocessAdapter()
         self.onetake = OneTakeCutter()
         self.collage = CollageBRollGenerator()
+        self.film_stylist = FilmStyleEngine
+        self.shotcraft = ShotcraftCatalog
+        self.broll_cutaway = BRollCutawayEngine
+        self.spring = SpringMotionEngine()
+        self.loop_synthesizer = SeamlessLoopSynthesizer()
+        self.retake_scrubber = RetakeScrubber()
 
     def generate_ad_video(
         self,
@@ -248,3 +260,59 @@ class MotionEngine:
             project_ir=project_ir,
             output_fcpxml_path=output_fcpxml_path
         )
+
+    def generate_explainer(
+        self,
+        title: str,
+        body: str,
+        engine_target: str = "manim",
+        output_dir: Optional[str] = None,
+        accent_hex: str = "#38bdf8",
+    ) -> Dict[str, Any]:
+        """Generates a Manim (.py) or MotionCanvas (.tsx) explainer script and renders if installed."""
+        from opengen.config import settings
+        from opengen.engines.motion.explainer_bridges import ExplainerBridges
+
+        if output_dir:
+            base_dir = Path(output_dir)
+        else:
+            _, base_dir = settings.allocate_run_dir("motion")
+        base_dir.mkdir(parents=True, exist_ok=True)
+
+        if engine_target.lower() in ("motion_canvas", "motioncanvas", "tsx"):
+            script_path = ExplainerBridges.compile_motion_canvas_scene(
+                title=title, accent_hex=accent_hex, output_ts_path=str(base_dir / "explainer_scene.tsx"),
+            )
+            return {
+                "engine": "motion_canvas",
+                "script_path": script_path,
+                "rendered": False,
+                "can_run_local": ExplainerBridges.can_run_motion_canvas(),
+                "is_fallback": not ExplainerBridges.can_run_motion_canvas(),
+            }
+
+        script_path = ExplainerBridges.compile_manim_scene(
+            title=title, formula_or_text=body, output_py_path=str(base_dir / "explainer_scene.py"),
+        )
+        render_info = ExplainerBridges.render_manim_if_available(script_path)
+        return {
+            "engine": "manim",
+            "script_path": script_path,
+            "rendered": bool(render_info.get("rendered")),
+            "reason": render_info.get("reason", ""),
+            "is_fallback": not bool(render_info.get("rendered")),
+        }
+
+    def transcribe_and_match_memes(self, media_path: str) -> Dict[str, Any]:
+        """Transcribes spoken footage locally (faster-whisper int8) and maps segments to meme triggers."""
+        from opengen.engines.audio.transcriber import LocalAudioTranscriber
+        from opengen.engines.social.meme_generator import MemeArchetypeCatalog
+
+        tr = LocalAudioTranscriber.transcribe(media_path)
+        triggers: List[Dict[str, Any]] = []
+        for seg in tr.get("segments", []):
+            match = MemeArchetypeCatalog.match_transcript_text(seg.get("text", ""))
+            if match and match.get("matched_triggers"):
+                triggers.append({"start": seg["start"], "end": seg["end"], "archetype": match["archetype_id"], "text": seg["text"]})
+        tr["meme_triggers"] = triggers
+        return tr

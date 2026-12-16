@@ -78,6 +78,31 @@ class DocumentEngine:
         )
 
     @classmethod
+    def create_report(
+        cls,
+        title: str,
+        sections: Optional[List[Dict[str, Any]]] = None,
+        tables: Optional[List[Dict[str, Any]]] = None,
+        executive_summary: Optional[str] = None,
+        output_docx_path: Optional[str] = None,
+        output_pdf_path: Optional[str] = None,
+        brand_id: Optional[str] = None,
+        document_type: str = "report"
+    ) -> Dict[str, str]:
+        """Creates a complete professional document (DOCX and PDF) from structured outline."""
+        from opengen.engines.document.creator import DocumentCreator
+        return DocumentCreator.create_document(
+            title=title,
+            sections=sections,
+            tables=tables,
+            executive_summary=executive_summary,
+            output_docx_path=output_docx_path,
+            output_pdf_path=output_pdf_path,
+            brand_id=brand_id,
+            document_type=document_type
+        )
+
+    @classmethod
     def compile_typst(
         cls,
         data: Dict[str, Any],

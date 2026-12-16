@@ -17,6 +17,7 @@ class ImageRequest(BaseModel):
     brand_id: Optional[str] = None
     seed: Optional[int] = None
     bypass_cache: bool = False
+    enable_web_grounding: bool = False
 
 class ImageResponse(BaseModel):
     file_path: str
@@ -27,3 +28,5 @@ class ImageResponse(BaseModel):
     model_used: str
     cost_usd: float
     is_vector: bool = False
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None

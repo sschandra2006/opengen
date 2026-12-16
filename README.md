@@ -1,149 +1,103 @@
-# AI Document Generation Engine
-### Intelligent PDF Analysis + Word Template Preservation + Automated DOCX Generation
+# OpenGen
 
-A production-grade AI-powered document generation system that accepts formatting templates (DOCX or PDF) alongside one or more reference documents, extracts factual information, maps fields without hallucination, and generates professional, editable Microsoft Word (.docx) and rendered PDF documents.
+**Modular, open-source, model-agnostic multi-modal AI generation framework.**  
+Designed so **small local models (1.5B–8B)** and **frontier cloud LLMs** produce publication-grade outputs with minimal tokens, local-first CPU execution, and anti-slop quality gates.
 
----
+[![OpenGen CI](https://github.com/sschandra2006/opengen/actions/workflows/ci.yml/badge.svg)](https://github.com/sschandra2006/opengen/actions/workflows/ci.yml)
+[![Rust Wheels & MCP](https://github.com/sschandra2006/opengen/actions/workflows/rust-wheels.yml/badge.svg)](https://github.com/sschandra2006/opengen/actions/workflows/rust-wheels.yml)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
 
-## Key Capabilities
-
-1. **DOCX Template Preservation:** Directly populates existing Word documents while preserving typography, fonts, colors, margins, tables, headers, footers, and alignments.
-2. **PDF Template Reconstruction:** Dissects PDF layout, typography, tables, and images to generate an editable Word document matching the original visual structure.
-3. **Reference Intelligence (Docling & RapidOCR):** Extracts tables, entities, key-values, and dates from digital and scanned PDFs, tracking source filename, page number, and extraction confidence.
-4. **Anti-Hallucination Semantic Mapping:** Maps template fields to extracted reference evidence. Strictly prevents hallucination of sensitive fields (names, dates, financial figures, grades). Prompts user clarification for ambiguous or conflicting facts.
-5. **Visual Layout Quality Validation & Auto-Correction:** Renders Word documents into PDF (via native Office / LibreOffice) and uses PyMuPDF to inspect pages for text overflow, boundary clipping, blank pages, and broken tables, auto-correcting spacing and typography up to 3 iterations.
-6. **Token Optimization Engine:** Offloads OCR, layout profiling, table extraction, hashing, and rendering to local 0-token deterministic code. Routes classification and preliminary extraction to local **Ollama (Qwen3:8B)** and reserves **Google Gemini Flash** for complex semantic reasoning.
-7. **Document Memory & Caching:** Persistent SHA-256 caching in `.ai-document-memory/` avoids re-analyzing unchanged templates and references.
-8. **Interactive Web Interface:** Modern web UI with live progress indicators across all 8 pipeline stages, interactive clarification dialog, visual quality telemetry, and instant DOCX / PDF downloads.
+[**Quick Start**](#quick-start) | [**11+ Studios**](#studios--capabilities) | [**Architecture**](docs/ARCHITECTURE.md) | [**CLI & MCP**](#cli-rest-api--mcp-server) | [**Contributing**](CONTRIBUTING.md) | [**Changelog**](CHANGELOG.md) | [**Security**](SECURITY.md) | [**AI Index (`llms.txt`)**](llms.txt)
 
 ---
 
-## Architecture Overview
+## Why OpenGen?
 
-```
-INPUT DOCUMENTS (DOCX, PDF, Images, Text)
-       |
-       v
-MODULE 1: FILE VALIDATION & HASHING (SHA-256, MIME & Magic Bytes Check)
-       |
-       +-----------------------+
-       |                       |
-       v                       v
-MODULE 2: TEMPLATE INTELLIGENCE  MODULE 3: REFERENCE INTELLIGENCE
-(DOCX & PDF Layout Profiling)     (Docling + RapidOCR + Page Tracking)
-       |                       |
-       +-----------+-----------+
-                   |
-                   v
-MODULE 4: INTELLIGENT MAPPING & ANTI-HALLUCINATION AUDIT
-                   |
-                   v
-MODULE 5 & 6: DOCX GENERATION & ADVANCED TABLE BUILDER
-                   |
-                   v
-MODULE 7: VISUAL VALIDATION (PDF Render + PyMuPDF Page Inspector)
-                   |  (Auto-Correction Loop <= 3 Iterations)
-                   v
-FINAL OUTPUT: EDITABLE DOCX + PDF + MAPPING & TOKEN TELEMETRY
-```
+1. **Zero-Pixel Semantic IR:** LLMs generate clean structured intents; deterministic compilers (`python-docx`, `python-pptx`, Typst, `openpyxl`, Pillow, FFmpeg, Manim, Remotion) handle layout, grids, physics, audio mastering, and video compositing.
+2. **Pre-Switch RAG + Laya Routing:** `PreSwitchRouter` prunes tool schemas with `ToolRAGIndex` (`<10ms`) and dispatches high-confidence single-engine intents directly before paying Turn-1 LLM tokens, while `TaskComplexityRouter` routes small structured steps to local Ollama (`keep_alive="0s"`).
+3. **Capability-Aware Hardware Parity:** `CapabilityMatrix` probes local RAM/VRAM, Ollama tags, FFmpeg NVENC, Rust binaries (`typst`, `vtracer`), `RapidOCR`, `faster-whisper`, and `forma` / `blender` / `manim` before choosing an execution backend.
+4. **Anti-Slop & Anti-Bias Self-Improvement:** `HumanizerFilter` (+ `SentenceRhythmChecker`), `CreativeCriticGate`, `RetentionAuditor`, and `UniversalQualityHarness` (4D scoring, 1-turn auto-heal, UCB1 `>=25%` exploration, `0.85` decay, cross-run cosine/`dHash` novelty checks, and stratified `SkillOptimizer`) keep generations consistent without bias toward prior runs.
 
 ---
 
-## Directory Structure
+## Studios & Capabilities
 
-```
-document_generator/
-├── app/
-│   ├── config.py                     # Environment, limits, AI keys, paths
-│   ├── main.py                       # FastAPI application entrypoint
-│   ├── models/                       # Validated Pydantic models
-│   │   ├── template_profile.py       # Margins, FontProfile, TableProfile, TemplateProfile
-│   │   ├── extracted_info.py         # ExtractedField, ExtractedTable, ExtractedInformation
-│   │   ├── mapping.py                # FieldMapping, TableMapping, MappingReport
-│   │   ├── validation_report.py      # FormattingValidationReport, PageVisualInspection
-│   │   ├── token_report.py           # TokenUsageReport
-│   │   └── api_schemas.py            # UploadResponse, JobStatus, Request models
-│   ├── modules/
-│   │   ├── input_manager/            # Module 1: File validation & immutable preservation
-│   │   ├── template_intelligence/    # Module 2: DOCX and PDF template analyzers
-│   │   ├── reference_intelligence/   # Module 3: Docling & PyMuPDF & RapidOCR extractors
-│   │   ├── intelligent_mapping/      # Module 4: Semantic mapper & anti-hallucination engine
-│   │   ├── document_generation/      # Modules 5 & 6: DOCX populator & PDF reconstructor
-│   │   ├── visual_validation/        # Module 7: Renderer, inspector & auto-corrector
-│   │   ├── token_optimization/       # Module 8: Qwen3:8B local Ollama & Gemini Flash router
-│   │   ├── memory_cache/             # Module 9: SQLite metadata & persistent cache
-│   │   └── pipeline.py               # Master end-to-end pipeline orchestrator
-│   └── web/
-│       ├── routes.py                 # REST API endpoints
-│       └── static/                   # Modern responsive Web UI (HTML, CSS, JS)
-├── tests/                            # Automated test suite (20+ tests)
-│   ├── fixtures/                     # Test templates, digital & scanned PDFs
-│   ├── test_input_manager.py
-│   ├── test_template_analysis.py
-│   ├── test_reference_extraction.py
-│   ├── test_mapping.py
-│   ├── test_docx_generation.py
-│   ├── test_visual_validation.py
-│   └── test_end_to_end.py
-├── .ai-document-memory/              # Persistent memory, SQLite DB, cache files
-├── requirements.txt
-├── run_server.py
-└── README.md
-```
-
----
-
-## Getting Started
-
-### 1. Requirements
-- Python 3.11+ (Tested on Python 3.13)
-- Ollama with `qwen2.5:7b` (Local inference)
-- Google Gemini API key (Optional for cloud reasoning; defaults to local Qwen 2.5 7B)
-- Microsoft Word (Windows COM) or LibreOffice (Headless) for visual PDF rendering
-
-### 2. Setup Environment
-```bash
-python -m pip install -r requirements.txt
-```
-
-### 3. Run Automated Tests
-```bash
-python -m pytest -v
-```
-
-### 4. Start the Application Server
-```bash
-python run_server.py
-```
-Open your browser and navigate to:
-```
-http://localhost:8000
-```
-
----
-
-## Architecture & Research Reports
-All deep-dive specifications, taxonomy matrices, and implementation plans are archived in the **[`reports/`](reports/)** directory:
-* **[Universal Token-Reduction Report](reports/OPENGEN_UNIVERSAL_TOKEN_REDUCTION_AND_MODEL_OPTIMIZATION_REPORT.md)**
-* **[Adaptive Hardware & 100-Repo Optimization Plan](reports/OPENGEN_ADAPTIVE_HARDWARE_AND_100_REPO_OPTIMIZATION_IMPLEMENTATION_PLAN.md)**
-* **[Unified Creative Design Specification](reports/OPENGEN_UNIFIED_CREATIVE_DESIGN_AND_INTELLIGENCE_SPECIFICATION.md)**
-* **[Full Reports Directory Index](reports/README.md)**
-
----
-
-## Token Optimization Strategy
-
-| Task Category | Engine | Cloud Token Cost |
+| Studio | Outputs | Compilers & Local Intelligence |
 | :--- | :--- | :--- |
-| File Hashing, Size, Security | Local Python / SHA-256 | **0 Tokens** |
-| DOCX Style & Layout Analysis | Local python-docx + lxml | **0 Tokens** |
-| PDF Layout, Margins, Geometry | Local PyMuPDF / fitz | **0 Tokens** |
-| Table Boundary & Header Detection | Local PyMuPDF / Docling | **0 Tokens** |
-| Scanned PDF OCR | Local RapidOCR (ONNX) | **0 Tokens** |
-| Deterministic Entity & Date Match | Local Regex Pattern Matcher | **0 Tokens** |
-| Document Rendering & Inspection | Local Word COM / PyMuPDF | **0 Tokens** |
-| Dense Semantic DSL & Table Parsing | Local CPU Pydantic Parser (<0.5ms) | **0 Tokens (-75% Output Tokens)** |
-| Preliminary Semantic Classification | Local Ollama (`qwen2.5:7b`) | **0 Cloud Tokens** |
-| Complex Ambiguity & Mapping | Google Gemini Flash API | ~500 - 1500 Tokens |
+| **Documents** | `.docx`, `.pdf` | `python-docx`, `docxtpl`, Typst Swiss Editorial, auto-embedded flow SVGs, `PyMuPDF` + singleton `RapidOCR`, XML/Typst escaping |
+| **Presentations** | `.pptx`, `.html`, `.md` | 12-column Bento grid compiler, native editable charts & shapes, Marp/Slidev decks |
+| **Images & Diagrams** | `.png`, `.svg` | Local Diffusers / ComfyUI / FLUX / Recraft / opt-in Public AI, optical contact shadows, contour vectorization, pure-CPU `DiagramEngine` |
+| **3D & CAD** | `.obj`, `.glb`, `.svg` | `Forma3DAdapter` (`forma-pipe` + multi-primitive OBJ mesh fallback) & `BlenderFreeMoCapBridge` |
+| **Handwriting** | `.pdf`, `.mp4` | Biomechanical pen physics, cursive glyph bank (`letter` / `a4` / `a5`), piped `WhiteboardStrokeAnimator` |
+| **Motion & NLE** | `.mp4`, `.edl`, `.fcpxml` | 5-phase ad director, `SpringMotionEngine`, breath-padded `OneTakeCutter`, Remotion TSX + Manim/MotionCanvas, PySceneDetect, isolated NLE stem bundles |
+| **Social Studio** | `9:16` `.mp4`, `.png`, `.pdf` | `CODE_VELOCITY`, `METRIC_EXPLAINER`, `SPLIT_COMPARISON`, `DOCUMENTARY_BROLL`, `AnimeFramedCompositor`, `DMFunnelGenerator`, Carousels, `RetentionAuditor` |
+| **Audio & Voice** | `.mp3`, `.wav` | `KokoroOnnxAdapter` (cached ONNX), `F5TTSAdapter` + phrase retake matching, syllable-weighted `LocalAudioTranscriber`, `-28 LUFS` room tone, `-14 LUFS` EBU R128 mastering |
+| **UI & Artifacts** | `.html`, JSX | 5 offline Tailwind/OKLCH layout archetypes (`pricing`, `auth_form`, `editorial_article`, `landing_hero`, `dashboard`) + `CreativeCriticGate` auto-heal |
+| **Spreadsheets** | `.xlsx`, `.csv` | Styled multi-sheet workbooks with `=SUM`/`=AVERAGE` KPI rows, conditional formatting, `BarChart`, and multi-file CSV fallback |
+| **Rust Extensions** | Native PyO3 & CLI | Optional `crates/opengen-core` fast text/HTML filters and `crates/opengen-mcp` stdio launcher |
 
-# opengen
+---
+
+## Quick Start
+
+### Install
+```bash
+pip install -e ".[dev,spreadsheets,vision]"
+# Or minimal package install:
+pip install opengen
+# Optional extras:
+# pip install "opengen[vision,audio,spreadsheets,web]"
+# pip install "opengen[local-gpu]"
+```
+
+### Python SDK
+```python
+from opengen import OpenGenClient, CapabilityMatrix
+
+print(CapabilityMatrix.snapshot()["binaries"])
+
+client = OpenGenClient()
+deck = client.presentations.create(topic="Edge AI Architecture", slide_count=5)
+svg = client.images.diagram(
+    nodes=[
+        {"id": "n1", "label": "PreSwitchRouter", "connect_to": ["n2"]},
+        {"id": "n2", "label": "Local Compiler"},
+    ],
+    design_world="obsidian_fintech",
+)
+sheet = client.spreadsheets.create(
+    title="Q4 Telemetry",
+    sheets=[{"name": "Metrics", "headers": ["Quarter", "Users"], "rows": [["Q1", 1200], ["Q2", 2900]]}],
+)
+
+# Submit CSAT feedback into the anti-bias quality harness
+client.jobs.feedback(deck.job_id, rating=5.0, accepted=True, notes="Clean Bento layout")
+print(deck.pptx_path, svg, sheet["file_path"])
+```
+
+### CLI, REST API & MCP Server
+```bash
+opengen doctor
+opengen hardware profile
+opengen graph code-query OpenGenClient
+opengen setup-tools --dry-run
+opengen jobs feedback <job_id> --rating 5 --accepted
+opengen serve --port 8000
+opengen mcp
+```
+
+---
+
+## Try OpenGen & Contribute (PRs Welcome!)
+
+We welcome testers, bug reports, model compatibility benchmarks, and pull requests:
+- **Test Locally:** Run `pytest -q` (`287` automated tests run offline with zero paid API keys required).
+- **Report Issues or Compatibility:** Use our [Issue Templates](.github/ISSUE_TEMPLATE/) (including model compatibility reports for local Ollama / LM Studio setups).
+- **Open a Pull Request:** Follow [CONTRIBUTING.md](CONTRIBUTING.md) and fill out [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md).
+- **Community & Docs:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [examples/](examples/), [docs/kaggle-bridge.md](docs/kaggle-bridge.md), and [reports/README.md](reports/README.md).
+
+---
+
+## License
+Apache License 2.0 — see [LICENSE](LICENSE).

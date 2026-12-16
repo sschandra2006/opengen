@@ -1,0 +1,1691 @@
+{
+  "src/opengen/__init__.py": [
+    "__future__",
+    "importlib",
+    "typing"
+  ],
+  "src/opengen/api/__init__.py": [
+    "opengen.api.app"
+  ],
+  "src/opengen/api/app.py": [
+    "contextlib",
+    "fastapi",
+    "fastapi.middleware.cors",
+    "fastapi.responses",
+    "fastapi.staticfiles",
+    "opengen.api.v1.routes",
+    "opengen.config",
+    "os",
+    "pathlib"
+  ],
+  "src/opengen/api/v1/routes.py": [
+    "fastapi",
+    "fastapi.responses",
+    "opengen.client",
+    "opengen.config",
+    "opengen.domain.brand",
+    "opengen.graph.diagnostic_graph",
+    "opengen.orchestrator",
+    "opengen.security.path_guard",
+    "os",
+    "pathlib",
+    "pydantic",
+    "shutil",
+    "time",
+    "typing"
+  ],
+  "src/opengen/brand/__init__.py": [
+    "opengen.brand.resolver",
+    "opengen.brand.store",
+    "opengen.domain.brand"
+  ],
+  "src/opengen/brand/resolver.py": [
+    "opengen.domain.brand",
+    "opengen.domain.presentation",
+    "typing"
+  ],
+  "src/opengen/brand/store.py": [
+    "json",
+    "logging",
+    "opengen.config",
+    "opengen.domain.brand",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/cli/__init__.py": [
+    "opengen.cli.main"
+  ],
+  "src/opengen/cli/main.py": [
+    "opengen.config",
+    "pathlib",
+    "rich.console",
+    "rich.table",
+    "typer",
+    "typing"
+  ],
+  "src/opengen/client.py": [
+    "dataclasses",
+    "hashlib",
+    "json",
+    "logging",
+    "opengen.config",
+    "opengen.telemetry.cost_tracker",
+    "os",
+    "pathlib",
+    "shutil",
+    "tempfile",
+    "typing"
+  ],
+  "src/opengen/config.py": [
+    "datetime",
+    "os",
+    "pathlib",
+    "pydantic_settings",
+    "typing",
+    "uuid"
+  ],
+  "src/opengen/creative/__init__.py": [
+    "opengen.creative.loop_synthesizer",
+    "opengen.creative.quality_gate",
+    "opengen.creative.retake_scrubber"
+  ],
+  "src/opengen/creative/collage_broll.py": [
+    "logging",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/creative/humanizer.py": [
+    "__future__",
+    "re",
+    "typing"
+  ],
+  "src/opengen/creative/loop_synthesizer.py": [
+    "__future__",
+    "dataclasses",
+    "re",
+    "typing"
+  ],
+  "src/opengen/creative/onetake_cutter.py": [
+    "logging",
+    "os",
+    "pathlib",
+    "re",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/creative/quality_gate.py": [
+    "opengen.creative.humanizer",
+    "opengen.creative.quality_gauntlet",
+    "opengen.engines.document.sku_classifier",
+    "opengen.engines.motion.ad_critic",
+    "re",
+    "typing"
+  ],
+  "src/opengen/creative/quality_gauntlet.py": [
+    "copy",
+    "math",
+    "re",
+    "typing"
+  ],
+  "src/opengen/creative/retake_scrubber.py": [
+    "__future__",
+    "dataclasses",
+    "difflib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/creative/timeline_export.py": [
+    "pathlib",
+    "typing",
+    "xml.dom.minidom",
+    "xml.etree.ElementTree"
+  ],
+  "src/opengen/creative/universal_harness.py": [
+    "__future__",
+    "datetime",
+    "json",
+    "math",
+    "opengen.config",
+    "opengen.creative.humanizer",
+    "opengen.creative.quality_gate",
+    "opengen.engines.document.sku_classifier",
+    "opengen.graph.semantic_ranker",
+    "pathlib",
+    "random",
+    "time",
+    "typing"
+  ],
+  "src/opengen/domain/__init__.py": [
+    "opengen.domain.document",
+    "opengen.domain.errors",
+    "opengen.domain.handwriting",
+    "opengen.domain.image",
+    "opengen.domain.job",
+    "opengen.domain.presentation",
+    "opengen.domain.provider"
+  ],
+  "src/opengen/domain/brand.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/domain/dense_dsl.py": [
+    "__future__",
+    "pydantic",
+    "re",
+    "time",
+    "typing"
+  ],
+  "src/opengen/domain/document.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/domain/handwriting.py": [
+    "pathlib",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/domain/image.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/domain/job.py": [
+    "datetime",
+    "enum",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/domain/presentation.py": [
+    "enum",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/domain/provider.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/__init__.py": [
+    "opengen.engines.document.engine",
+    "opengen.engines.handwriting.engine",
+    "opengen.engines.image.engine",
+    "opengen.engines.motion.engine",
+    "opengen.engines.presentation.engine"
+  ],
+  "src/opengen/engines/audio/__init__.py": [
+    "opengen.engines.audio.engine",
+    "opengen.engines.audio.timing"
+  ],
+  "src/opengen/engines/audio/chatterbox_adapter.py": [
+    "__future__",
+    "logging",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/audio/engine.py": [
+    "logging",
+    "opengen.config",
+    "opengen.engines.audio.timing",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/audio/f5_tts_adapter.py": [
+    "__future__",
+    "importlib.util",
+    "math",
+    "pathlib",
+    "struct",
+    "typing",
+    "wave"
+  ],
+  "src/opengen/engines/audio/kokoro_adapter.py": [
+    "importlib.util",
+    "os",
+    "pathlib",
+    "typing",
+    "wave"
+  ],
+  "src/opengen/engines/audio/music_gen.py": [
+    "importlib.util",
+    "numpy",
+    "opengen.config",
+    "pathlib",
+    "typing",
+    "wave"
+  ],
+  "src/opengen/engines/audio/sfx_engine/__init__.py": [
+    "opengen.engines.audio.sfx_engine.action_detector",
+    "opengen.engines.audio.sfx_engine.asset_manager",
+    "opengen.engines.audio.sfx_engine.classifier",
+    "opengen.engines.audio.sfx_engine.extractor",
+    "opengen.engines.audio.sfx_engine.mixer",
+    "opengen.engines.audio.sfx_engine.models",
+    "opengen.engines.audio.sfx_engine.pipeline",
+    "opengen.engines.audio.sfx_engine.qc",
+    "opengen.engines.audio.sfx_engine.recommender",
+    "opengen.engines.audio.sfx_engine.scene_understanding",
+    "opengen.engines.audio.sfx_engine.timeline_sync",
+    "opengen.engines.audio.sfx_engine.transition_engine"
+  ],
+  "src/opengen/engines/audio/sfx_engine/_audio_io.py": [
+    "__future__",
+    "json",
+    "numpy",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "tempfile",
+    "typing",
+    "wave"
+  ],
+  "src/opengen/engines/audio/sfx_engine/action_detector.py": [
+    "__future__",
+    "opengen.engines.audio.sfx_engine.models",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/asset_manager.py": [
+    "__future__",
+    "collections",
+    "json",
+    "numpy",
+    "opengen.config",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "re",
+    "shutil",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/classifier.py": [
+    "__future__",
+    "hashlib",
+    "json",
+    "numpy",
+    "opengen.config",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/extractor.py": [
+    "__future__",
+    "numpy",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.asset_manager",
+    "opengen.engines.audio.sfx_engine.classifier",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/mixer.py": [
+    "__future__",
+    "numpy",
+    "opengen.config",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "tempfile",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/models.py": [
+    "__future__",
+    "enum",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/pipeline.py": [
+    "__future__",
+    "asyncio",
+    "json",
+    "numpy",
+    "opengen.config",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.action_detector",
+    "opengen.engines.audio.sfx_engine.asset_manager",
+    "opengen.engines.audio.sfx_engine.classifier",
+    "opengen.engines.audio.sfx_engine.extractor",
+    "opengen.engines.audio.sfx_engine.mixer",
+    "opengen.engines.audio.sfx_engine.models",
+    "opengen.engines.audio.sfx_engine.qc",
+    "opengen.engines.audio.sfx_engine.recommender",
+    "opengen.engines.audio.sfx_engine.scene_understanding",
+    "opengen.engines.audio.sfx_engine.timeline_sync",
+    "opengen.engines.audio.sfx_engine.transition_engine",
+    "pathlib",
+    "shutil",
+    "tempfile",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/qc.py": [
+    "__future__",
+    "numpy",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "re",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/recommender.py": [
+    "__future__",
+    "opengen.engines.audio.sfx_engine.asset_manager",
+    "opengen.engines.audio.sfx_engine.models",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/scene_understanding.py": [
+    "__future__",
+    "cv2",
+    "json",
+    "numpy",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/timeline_sync.py": [
+    "__future__",
+    "json",
+    "opengen.engines.audio.sfx_engine.asset_manager",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/audio/sfx_engine/transition_engine.py": [
+    "__future__",
+    "json",
+    "numpy",
+    "opengen.config",
+    "opengen.engines.audio.sfx_engine._audio_io",
+    "opengen.engines.audio.sfx_engine.asset_manager",
+    "opengen.engines.audio.sfx_engine.models",
+    "pathlib",
+    "shutil",
+    "typing"
+  ],
+  "src/opengen/engines/audio/timing.py": [
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/audio/transcriber.py": [
+    "__future__",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/__init__.py": [
+    "opengen.engines.document.docx_populator",
+    "opengen.engines.document.engine",
+    "opengen.engines.document.pdf_reconstructor",
+    "opengen.engines.document.regenerate",
+    "opengen.engines.document.table_builder"
+  ],
+  "src/opengen/engines/document/context_compressor.py": [
+    "hashlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/creator.py": [
+    "docx",
+    "docx.enum.table",
+    "docx.enum.text",
+    "docx.oxml",
+    "docx.oxml.ns",
+    "docx.shared",
+    "logging",
+    "opengen.brand.store",
+    "opengen.config",
+    "opengen.domain.brand",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/docx_populator.py": [
+    "docx",
+    "docx.enum.text",
+    "docx.shared",
+    "logging",
+    "opengen.domain.document",
+    "opengen.engines.document.table_builder",
+    "pathlib",
+    "re",
+    "shutil",
+    "typing"
+  ],
+  "src/opengen/engines/document/engine.py": [
+    "logging",
+    "opengen.domain.brand",
+    "opengen.domain.document",
+    "opengen.engines.document.docx_populator",
+    "opengen.engines.document.pdf_reconstructor",
+    "opengen.engines.document.template.docxtpl_engine",
+    "opengen.engines.document.typst_compiler",
+    "opengen.engines.document.validation.auto_corrector",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/hairline_grid.py": [
+    "docx.oxml",
+    "docx.oxml.ns",
+    "typing"
+  ],
+  "src/opengen/engines/document/mapping/__init__.py": [
+    "opengen.engines.document.mapping.mapper",
+    "opengen.engines.document.mapping.validator"
+  ],
+  "src/opengen/engines/document/mapping/mapper.py": [
+    "logging",
+    "opengen.domain.document",
+    "opengen.engines.document.mapping.validator",
+    "opengen.providers.manager",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/mapping/validator.py": [
+    "logging",
+    "opengen.domain.document",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/pdf_reconstructor.py": [
+    "docx",
+    "docx.enum.table",
+    "docx.enum.text",
+    "docx.shared",
+    "logging",
+    "opengen.domain.document",
+    "opengen.engines.document.table_builder",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/planner.py": [
+    "logging",
+    "opengen.creative.humanizer",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/document/reference/__init__.py": [
+    "opengen.engines.document.reference.docling_extractor",
+    "opengen.engines.document.reference.extractor",
+    "opengen.engines.document.reference.ocr_extractor",
+    "opengen.engines.document.reference.pymupdf_extractor"
+  ],
+  "src/opengen/engines/document/reference/docling_extractor.py": [
+    "logging",
+    "opengen.domain.document",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/reference/extractor.py": [
+    "json",
+    "logging",
+    "opengen.cache.disk_store",
+    "opengen.domain.document",
+    "opengen.engines.document.reference.docling_extractor",
+    "opengen.engines.document.reference.pymupdf_extractor",
+    "opengen.providers.manager",
+    "pathlib",
+    "pydantic",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/reference/ocr_extractor.py": [
+    "logging",
+    "typing"
+  ],
+  "src/opengen/engines/document/reference/ocria_extractor.py": [
+    "__future__",
+    "logging",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/reference/pymupdf_extractor.py": [
+    "logging",
+    "opengen.domain.document",
+    "opengen.engines.document.reference.ocr_extractor",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/document/regenerate.py": [
+    "docx",
+    "logging",
+    "pathlib",
+    "shutil",
+    "tempfile",
+    "typing"
+  ],
+  "src/opengen/engines/document/sku_classifier.py": [
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/table_builder.py": [
+    "docx",
+    "docx.enum.table",
+    "docx.enum.text",
+    "docx.oxml",
+    "docx.oxml.ns",
+    "docx.shared",
+    "typing"
+  ],
+  "src/opengen/engines/document/template/__init__.py": [
+    "opengen.engines.document.template.docx_analyzer",
+    "opengen.engines.document.template.docxtpl_engine",
+    "opengen.engines.document.template.pdf_analyzer",
+    "opengen.engines.document.template.profiler"
+  ],
+  "src/opengen/engines/document/template/docx_analyzer.py": [
+    "docx",
+    "docx.enum.text",
+    "docx.oxml",
+    "docx.oxml.ns",
+    "docx.shared",
+    "opengen.domain.document",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/template/docxtpl_engine.py": [
+    "docxtpl",
+    "logging",
+    "opengen.engines.document.table_builder",
+    "typing"
+  ],
+  "src/opengen/engines/document/template/pdf_analyzer.py": [
+    "opengen.domain.document",
+    "opengen.engines.document.template.docx_analyzer",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/template/profiler.py": [
+    "logging",
+    "opengen.cache.disk_store",
+    "opengen.domain.document",
+    "opengen.engines.document.template.docx_analyzer",
+    "opengen.engines.document.template.pdf_analyzer",
+    "pathlib"
+  ],
+  "src/opengen/engines/document/typst_compiler.py": [
+    "logging",
+    "opengen.brand.resolver",
+    "opengen.domain.brand",
+    "opengen.engines.document.sku_classifier",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/document/validation/__init__.py": [
+    "opengen.engines.document.validation.auto_corrector",
+    "opengen.engines.document.validation.inspector",
+    "opengen.engines.document.validation.renderer"
+  ],
+  "src/opengen/engines/document/validation/auto_corrector.py": [
+    "docx",
+    "docx.shared",
+    "logging",
+    "opengen.domain.document",
+    "opengen.engines.document.table_builder",
+    "opengen.engines.document.validation.inspector",
+    "opengen.engines.document.validation.renderer",
+    "typing"
+  ],
+  "src/opengen/engines/document/validation/inspector.py": [
+    "logging",
+    "opengen.domain.document",
+    "typing"
+  ],
+  "src/opengen/engines/document/validation/renderer.py": [
+    "logging",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/__init__.py": [
+    "opengen.engines.handwriting.drift",
+    "opengen.engines.handwriting.engine",
+    "opengen.engines.handwriting.fatigue",
+    "opengen.engines.handwriting.glyph_bank",
+    "opengen.engines.handwriting.imperfections",
+    "opengen.engines.handwriting.ligature_engine",
+    "opengen.engines.handwriting.physics",
+    "opengen.engines.handwriting.ruler"
+  ],
+  "src/opengen/engines/handwriting/chunking.py": [
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/drift.py": [
+    "random",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/engine.py": [
+    "PIL",
+    "logging",
+    "opengen.domain.handwriting",
+    "opengen.engines.handwriting.drift",
+    "opengen.engines.handwriting.fatigue",
+    "opengen.engines.handwriting.glyph_bank",
+    "opengen.engines.handwriting.imperfections",
+    "opengen.engines.handwriting.ligature_engine",
+    "opengen.engines.handwriting.physics",
+    "opengen.engines.handwriting.ruler",
+    "pathlib",
+    "random",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/fatigue.py": [
+    "random",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/glyph_bank.py": [
+    "PIL",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/imperfections.py": [
+    "PIL",
+    "random",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/ligature_engine.py": [
+    "numpy",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/physics.py": [
+    "random",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/ruler.py": [
+    "opengen.domain.handwriting",
+    "typing"
+  ],
+  "src/opengen/engines/handwriting/whiteboard_animator.py": [
+    "pathlib",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/image/__init__.py": [
+    "opengen.engines.image.cache",
+    "opengen.engines.image.compositor",
+    "opengen.engines.image.engine"
+  ],
+  "src/opengen/engines/image/cache.py": [
+    "hashlib",
+    "opengen.cache.disk_store",
+    "typing"
+  ],
+  "src/opengen/engines/image/compositor.py": [
+    "PIL",
+    "io",
+    "logging"
+  ],
+  "src/opengen/engines/image/diagram_engine.py": [
+    "__future__",
+    "html",
+    "opengen.engines.ui.design_worlds",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/image/engine.py": [
+    "PIL",
+    "io",
+    "logging",
+    "opengen.config",
+    "opengen.domain.image",
+    "opengen.engines.image.cache",
+    "opengen.engines.image.compositor",
+    "opengen.engines.image.matting",
+    "opengen.engines.image.optical_director",
+    "opengen.engines.image.providers.local_comfy",
+    "opengen.engines.image.providers.local_diffusers",
+    "opengen.engines.image.providers.openai_dalle",
+    "opengen.engines.image.providers.public_ai",
+    "opengen.engines.image.providers.recraft_vector",
+    "opengen.engines.image.providers.together_flux",
+    "opengen.engines.image.shadow_synthesizer",
+    "opengen.engines.image.vectorizer",
+    "opengen.hardware.governor",
+    "pathlib",
+    "shutil",
+    "typing"
+  ],
+  "src/opengen/engines/image/line_art.py": [
+    "PIL",
+    "numpy",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/image/matting.py": [
+    "PIL",
+    "io",
+    "logging",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/image/model3d_adapter.py": [
+    "__future__",
+    "html",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/image/optical_director.py": [
+    "opengen.domain.brand",
+    "typing"
+  ],
+  "src/opengen/engines/image/providers/base.py": [
+    "abc",
+    "opengen.domain.image",
+    "typing"
+  ],
+  "src/opengen/engines/image/providers/local_comfy.py": [
+    "PIL",
+    "httpx",
+    "io",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.base",
+    "os",
+    "pathlib",
+    "random",
+    "time",
+    "typing",
+    "urllib.parse"
+  ],
+  "src/opengen/engines/image/providers/local_diffusers.py": [
+    "io",
+    "logging",
+    "opengen.config",
+    "opengen.domain.errors",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.base",
+    "opengen.hardware.governor",
+    "typing"
+  ],
+  "src/opengen/engines/image/providers/openai_dalle.py": [
+    "base64",
+    "httpx",
+    "logging",
+    "opengen.config",
+    "opengen.domain.errors",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.base",
+    "typing"
+  ],
+  "src/opengen/engines/image/providers/public_ai.py": [
+    "PIL",
+    "httpx",
+    "io",
+    "logging",
+    "math",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.base",
+    "random",
+    "typing",
+    "urllib.parse"
+  ],
+  "src/opengen/engines/image/providers/recraft_vector.py": [
+    "httpx",
+    "logging",
+    "opengen.config",
+    "opengen.domain.errors",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.base",
+    "typing"
+  ],
+  "src/opengen/engines/image/providers/together_flux.py": [
+    "base64",
+    "httpx",
+    "logging",
+    "opengen.config",
+    "opengen.domain.errors",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.base",
+    "typing"
+  ],
+  "src/opengen/engines/image/shaders.py": [
+    "PIL",
+    "numpy",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/image/shadow_synthesizer.py": [
+    "PIL",
+    "logging",
+    "numpy",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/image/vectorizer.py": [
+    "PIL",
+    "logging",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/__init__.py": [
+    "opengen.engines.motion.ad_critic",
+    "opengen.engines.motion.ad_director",
+    "opengen.engines.motion.adapter",
+    "opengen.engines.motion.engine",
+    "opengen.engines.motion.footage_auditor",
+    "opengen.engines.motion.models",
+    "opengen.engines.motion.smart_reframer",
+    "opengen.engines.motion.sound_designer",
+    "opengen.engines.motion.templates"
+  ],
+  "src/opengen/engines/motion/ad_critic.py": [
+    "opengen.engines.motion.models",
+    "typing"
+  ],
+  "src/opengen/engines/motion/ad_director.py": [
+    "opengen.domain.brand",
+    "opengen.engines.motion.models",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/motion/adapter.py": [
+    "json",
+    "logging",
+    "opengen.config",
+    "opengen.hardware.governor",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/broll_cutaway.py": [
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/engine.py": [
+    "logging",
+    "opengen.creative.collage_broll",
+    "opengen.creative.loop_synthesizer",
+    "opengen.creative.onetake_cutter",
+    "opengen.creative.retake_scrubber",
+    "opengen.creative.timeline_export",
+    "opengen.domain.brand",
+    "opengen.engines.motion.ad_critic",
+    "opengen.engines.motion.ad_director",
+    "opengen.engines.motion.adapter",
+    "opengen.engines.motion.broll_cutaway",
+    "opengen.engines.motion.film_stylist",
+    "opengen.engines.motion.footage_auditor",
+    "opengen.engines.motion.models",
+    "opengen.engines.motion.shotcraft",
+    "opengen.engines.motion.smart_reframer",
+    "opengen.engines.motion.sound_designer",
+    "opengen.engines.motion.spring_physics",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/explainer_bridges.py": [
+    "__future__",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/film_stylist.py": [
+    "typing"
+  ],
+  "src/opengen/engines/motion/footage_auditor.py": [
+    "opengen.engines.motion.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/local_vision_tagger.py": [
+    "__future__",
+    "base64",
+    "httpx",
+    "opengen.config",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/models.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/motion/shotcraft.py": [
+    "typing"
+  ],
+  "src/opengen/engines/motion/smart_reframer.py": [
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/sound_designer.py": [
+    "opengen.config",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/spring_physics.py": [
+    "__future__",
+    "math",
+    "typing"
+  ],
+  "src/opengen/engines/motion/templates.py": [
+    "opengen.domain.brand",
+    "opengen.engines.motion.models",
+    "typing"
+  ],
+  "src/opengen/engines/motion/video_gen.py": [
+    "httpx",
+    "opengen.config",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/__init__.py": [
+    "opengen.engines.presentation.builder",
+    "opengen.engines.presentation.charts",
+    "opengen.engines.presentation.engine",
+    "opengen.engines.presentation.layout_solver",
+    "opengen.engines.presentation.planner",
+    "opengen.engines.presentation.regenerate",
+    "opengen.engines.presentation.themes"
+  ],
+  "src/opengen/engines/presentation/bento_compiler.py": [
+    "opengen.brand.resolver",
+    "opengen.domain.brand",
+    "opengen.domain.presentation",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/builder.py": [
+    "logging",
+    "opengen.domain.presentation",
+    "opengen.engines.presentation.charts",
+    "opengen.engines.presentation.layout_solver",
+    "opengen.engines.presentation.themes",
+    "pptx",
+    "pptx.dml.color",
+    "pptx.enum.shapes",
+    "pptx.enum.text",
+    "pptx.util",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/charts.py": [
+    "logging",
+    "opengen.domain.presentation",
+    "pptx.chart.data",
+    "pptx.dml.color",
+    "pptx.enum.chart",
+    "pptx.util",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/cube_transitions.py": [
+    "typing"
+  ],
+  "src/opengen/engines/presentation/engine.py": [
+    "logging",
+    "opengen.domain.brand",
+    "opengen.domain.presentation",
+    "opengen.engines.presentation.bento_compiler",
+    "opengen.engines.presentation.builder",
+    "opengen.engines.presentation.marp_compiler",
+    "opengen.engines.presentation.planner",
+    "opengen.engines.presentation.regenerate",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/interactive_bento.py": [
+    "opengen.domain.presentation",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/layout_solver.py": [
+    "dataclasses",
+    "opengen.domain.presentation",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/marp_compiler.py": [
+    "opengen.domain.brand",
+    "opengen.domain.presentation",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/planner.py": [
+    "logging",
+    "opengen.domain.presentation",
+    "opengen.providers.manager",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/ppt_master.py": [
+    "opengen.domain.presentation",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/regenerate.py": [
+    "logging",
+    "opengen.domain.presentation",
+    "opengen.engines.presentation.builder",
+    "opengen.engines.presentation.themes",
+    "pptx",
+    "pptx.util",
+    "typing"
+  ],
+  "src/opengen/engines/presentation/themes.py": [
+    "opengen.domain.presentation",
+    "typing"
+  ],
+  "src/opengen/engines/social/__init__.py": [
+    "opengen.engines.social.effort_critic",
+    "opengen.engines.social.engine",
+    "opengen.engines.social.format_director",
+    "opengen.engines.social.models",
+    "opengen.engines.social.publisher_instagram",
+    "opengen.engines.social.publisher_postiz",
+    "opengen.engines.social.review_gate",
+    "opengen.engines.social.safezone_tutorial_factory",
+    "opengen.engines.social.tweet_reel_factory"
+  ],
+  "src/opengen/engines/social/anime_framed.py": [
+    "PIL",
+    "__future__",
+    "opengen.config",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/social/carousel.py": [
+    "PIL",
+    "enum",
+    "opengen.config",
+    "pathlib",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/social/dm_funnel.py": [
+    "__future__",
+    "dataclasses",
+    "typing"
+  ],
+  "src/opengen/engines/social/effort_critic.py": [
+    "json",
+    "opengen.engines.social.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/engine.py": [
+    "logging",
+    "opengen.engines.social.effort_critic",
+    "opengen.engines.social.format_director",
+    "opengen.engines.social.models",
+    "opengen.engines.social.publisher_instagram",
+    "opengen.engines.social.publisher_postiz",
+    "opengen.engines.social.review_gate",
+    "opengen.engines.social.safezone_tutorial_factory",
+    "opengen.engines.social.template_router",
+    "opengen.engines.social.tweet_reel_factory",
+    "opengen.engines.social.universal_video_factory",
+    "pathlib",
+    "random",
+    "typing"
+  ],
+  "src/opengen/engines/social/format_director.py": [
+    "opengen.engines.social.models",
+    "typing"
+  ],
+  "src/opengen/engines/social/hook_scorer.py": [
+    "__future__",
+    "httpx",
+    "opengen.config",
+    "opengen.hardware.capabilities",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/social/kinetic_captions.py": [
+    "math",
+    "opengen.engines.social.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/meme_generator.py": [
+    "PIL",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/social/models.py": [
+    "enum",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/engines/social/overlay_compositor.py": [
+    "PIL",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/pill_renderer.py": [
+    "PIL",
+    "math",
+    "opengen.engines.social.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/publisher_instagram.py": [
+    "logging",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/publisher_postiz.py": [
+    "logging",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/review_gate.py": [
+    "json",
+    "logging",
+    "opengen.engines.social.models",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/safezone_tutorial_factory.py": [
+    "logging",
+    "opengen.engines.audio.timing",
+    "opengen.engines.social.kinetic_captions",
+    "opengen.engines.social.models",
+    "opengen.engines.social.overlay_compositor",
+    "opengen.engines.social.pill_renderer",
+    "opengen.engines.social.tweet_reel_factory",
+    "opengen.engines.social.ui_scrubber",
+    "os",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "tempfile",
+    "typing"
+  ],
+  "src/opengen/engines/social/template_router.py": [
+    "logging",
+    "opengen.engines.social.models",
+    "os",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/social/thumbnails.py": [
+    "PIL",
+    "__future__",
+    "cv2",
+    "dataclasses",
+    "datetime",
+    "enum",
+    "json",
+    "numpy",
+    "opengen.config",
+    "opengen.domain.image",
+    "opengen.engines.image.providers.local_comfy",
+    "pathlib",
+    "pydantic",
+    "random",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/social/tweet_reel_factory.py": [
+    "json",
+    "logging",
+    "opengen.engines.social.models",
+    "pathlib",
+    "random",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/social/ui_scrubber.py": [
+    "json",
+    "logging",
+    "pathlib",
+    "re",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/social/universal_video_factory.py": [
+    "logging",
+    "opengen.engines.social.kinetic_captions",
+    "opengen.engines.social.models",
+    "opengen.engines.social.pill_renderer",
+    "opengen.engines.social.safezone_tutorial_factory",
+    "opengen.engines.social.tweet_reel_factory",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/social/youtube.py": [
+    "json",
+    "pathlib",
+    "pydantic",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/spreadsheet/__init__.py": [
+    "opengen.engines.spreadsheet.engine"
+  ],
+  "src/opengen/engines/spreadsheet/engine.py": [
+    "csv",
+    "importlib.util",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/ui/__init__.py": [
+    "opengen.engines.ui.engine"
+  ],
+  "src/opengen/engines/ui/design_worlds.py": [
+    "__future__",
+    "typing"
+  ],
+  "src/opengen/engines/ui/engine.py": [
+    "opengen.domain.brand",
+    "os",
+    "pathlib",
+    "re",
+    "typing"
+  ],
+  "src/opengen/graph/__init__.py": [
+    "opengen.graph.builder",
+    "opengen.graph.codebase_graph",
+    "opengen.graph.models",
+    "opengen.graph.pruner",
+    "opengen.graph.storage"
+  ],
+  "src/opengen/graph/builder.py": [
+    "hashlib",
+    "opengen.domain.document",
+    "opengen.graph.models",
+    "re",
+    "typing"
+  ],
+  "src/opengen/graph/codebase_graph.py": [
+    "__future__",
+    "ast",
+    "json",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/graph/diagnostic_graph.py": [
+    "json",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/graph/models.py": [
+    "enum",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/graph/pruner.py": [
+    "opengen.graph.models",
+    "typing"
+  ],
+  "src/opengen/graph/semantic_ranker.py": [
+    "__future__",
+    "numpy",
+    "opengen.config",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/graph/storage.py": [
+    "json",
+    "logging",
+    "opengen.config",
+    "opengen.graph.models",
+    "pathlib",
+    "sqlite3",
+    "typing"
+  ],
+  "src/opengen/hardware/__init__.py": [
+    "opengen.hardware.auditor",
+    "opengen.hardware.capabilities",
+    "opengen.hardware.classifier",
+    "opengen.hardware.diffusion_governor",
+    "opengen.hardware.governor",
+    "opengen.hardware.memory_guard",
+    "opengen.hardware.models",
+    "opengen.hardware.token_budgeter",
+    "opengen.hardware.video_governor"
+  ],
+  "src/opengen/hardware/auditor.py": [
+    "logging",
+    "opengen.hardware.models",
+    "os",
+    "psutil",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/hardware/bootstrap.py": [
+    "__future__",
+    "hashlib",
+    "httpx",
+    "opengen.config",
+    "os",
+    "pathlib",
+    "platform",
+    "shutil",
+    "stat",
+    "typing"
+  ],
+  "src/opengen/hardware/capabilities.py": [
+    "__future__",
+    "functools",
+    "httpx",
+    "importlib.util",
+    "opengen.config",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/hardware/classifier.py": [
+    "logging",
+    "opengen.hardware.models"
+  ],
+  "src/opengen/hardware/diffusion_governor.py": [
+    "opengen.hardware.models",
+    "typing"
+  ],
+  "src/opengen/hardware/governor.py": [
+    "logging",
+    "opengen.hardware.auditor",
+    "opengen.hardware.capabilities",
+    "opengen.hardware.classifier",
+    "opengen.hardware.diffusion_governor",
+    "opengen.hardware.memory_guard",
+    "opengen.hardware.models",
+    "opengen.hardware.token_budgeter",
+    "opengen.hardware.video_governor",
+    "os",
+    "typing"
+  ],
+  "src/opengen/hardware/memory_guard.py": [
+    "gc",
+    "logging",
+    "psutil",
+    "typing"
+  ],
+  "src/opengen/hardware/models.py": [
+    "enum",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/hardware/token_budgeter.py": [
+    "opengen.hardware.models",
+    "typing"
+  ],
+  "src/opengen/hardware/video_governor.py": [
+    "opengen.hardware.models",
+    "typing"
+  ],
+  "src/opengen/mcp/__init__.py": [
+    "opengen.mcp.server"
+  ],
+  "src/opengen/mcp/server.py": [
+    "json",
+    "logging",
+    "opengen.client",
+    "opengen.config",
+    "sys",
+    "typing"
+  ],
+  "src/opengen/native_bridge.py": [
+    "__future__",
+    "typing"
+  ],
+  "src/opengen/orchestrator/__init__.py": [
+    "opengen.orchestrator.dispatcher",
+    "opengen.orchestrator.orchestrator",
+    "opengen.orchestrator.schemas",
+    "opengen.orchestrator.tools",
+    "opengen.orchestrator.validator"
+  ],
+  "src/opengen/orchestrator/dispatcher.py": [
+    "dataclasses",
+    "logging",
+    "opengen.client",
+    "opengen.orchestrator.schemas",
+    "opengen.orchestrator.validator",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/orchestrator/orchestrator.py": [
+    "dataclasses",
+    "json",
+    "logging",
+    "opengen.orchestrator.dispatcher",
+    "opengen.orchestrator.pre_router",
+    "opengen.orchestrator.tools",
+    "opengen.orchestrator.validator",
+    "opengen.providers.manager",
+    "time",
+    "typing"
+  ],
+  "src/opengen/orchestrator/pre_router.py": [
+    "dataclasses",
+    "json",
+    "opengen.graph.semantic_ranker",
+    "os",
+    "re",
+    "time",
+    "typing"
+  ],
+  "src/opengen/orchestrator/schemas.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/orchestrator/tools.py": [
+    "typing"
+  ],
+  "src/opengen/orchestrator/validator.py": [
+    "dataclasses",
+    "pathlib",
+    "typing",
+    "zipfile"
+  ],
+  "src/opengen/providers/__init__.py": [
+    "opengen.providers.manager",
+    "opengen.providers.registry"
+  ],
+  "src/opengen/providers/exemplars.py": [
+    "__future__",
+    "json",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/providers/manager.py": [
+    "json",
+    "json_repair",
+    "logging",
+    "opengen.config",
+    "opengen.domain.errors",
+    "opengen.domain.provider",
+    "opengen.hardware.governor",
+    "opengen.hardware.memory_guard",
+    "opengen.providers.exemplars",
+    "opengen.providers.registry",
+    "opengen.providers.router",
+    "pydantic",
+    "re",
+    "typing"
+  ],
+  "src/opengen/providers/registry.py": [
+    "opengen.domain.provider",
+    "typing"
+  ],
+  "src/opengen/providers/router.py": [
+    "__future__",
+    "opengen.hardware.capabilities",
+    "opengen.hardware.governor",
+    "opengen.providers.registry",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/queue/__init__.py": [
+    "opengen.queue.job_store",
+    "opengen.queue.worker"
+  ],
+  "src/opengen/queue/job_store.py": [
+    "datetime",
+    "json",
+    "logging",
+    "opengen.config",
+    "opengen.domain.job",
+    "pathlib",
+    "sqlite3",
+    "typing"
+  ],
+  "src/opengen/queue/worker.py": [
+    "logging",
+    "opengen.config",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/search/__init__.py": [
+    "opengen.search.cache",
+    "opengen.search.models",
+    "opengen.search.retriever",
+    "opengen.search.scraper"
+  ],
+  "src/opengen/search/cache.py": [
+    "hashlib",
+    "json",
+    "logging",
+    "opengen.config",
+    "opengen.search.models",
+    "pathlib",
+    "time",
+    "typing"
+  ],
+  "src/opengen/search/models.py": [
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/search/providers/__init__.py": [
+    "opengen.search.providers.base",
+    "opengen.search.providers.duckduckgo",
+    "opengen.search.providers.google_serper"
+  ],
+  "src/opengen/search/providers/base.py": [
+    "abc",
+    "opengen.search.models",
+    "typing"
+  ],
+  "src/opengen/search/providers/duckduckgo.py": [
+    "bs4",
+    "httpx",
+    "logging",
+    "opengen.search.models",
+    "opengen.search.providers.base",
+    "opengen.search.scraper",
+    "typing",
+    "urllib.parse"
+  ],
+  "src/opengen/search/providers/google_serper.py": [
+    "httpx",
+    "logging",
+    "opengen.search.models",
+    "opengen.search.providers.base",
+    "os",
+    "typing",
+    "urllib.parse"
+  ],
+  "src/opengen/search/retriever.py": [
+    "logging",
+    "opengen.search.cache",
+    "opengen.search.models",
+    "opengen.search.providers.duckduckgo",
+    "opengen.search.providers.google_serper",
+    "opengen.search.scraper",
+    "re",
+    "typing"
+  ],
+  "src/opengen/search/scraper.py": [
+    "bs4",
+    "httpx",
+    "logging",
+    "re",
+    "typing"
+  ],
+  "src/opengen/security/__init__.py": [
+    "opengen.security.network_guard",
+    "opengen.security.path_guard",
+    "opengen.security.sanitizer",
+    "opengen.security.xml_guard"
+  ],
+  "src/opengen/security/network_guard.py": [
+    "ipaddress",
+    "opengen.domain.errors",
+    "socket",
+    "urllib.parse"
+  ],
+  "src/opengen/security/path_guard.py": [
+    "opengen.config",
+    "opengen.domain.errors",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/security/sanitizer.py": [
+    "logging",
+    "re"
+  ],
+  "src/opengen/security/xml_guard.py": [
+    "defusedxml.minidom",
+    "io",
+    "opengen.config",
+    "opengen.domain.errors",
+    "zipfile"
+  ],
+  "src/opengen/skillopt/__init__.py": [
+    "opengen.skillopt.evaluator",
+    "opengen.skillopt.optimizer"
+  ],
+  "src/opengen/skillopt/evaluator.py": [
+    "__future__",
+    "dataclasses",
+    "opengen.creative.humanizer",
+    "opengen.creative.quality_gate",
+    "typing"
+  ],
+  "src/opengen/skillopt/optimizer.py": [
+    "__future__",
+    "datetime",
+    "json",
+    "opengen.config",
+    "opengen.skillopt.evaluator",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/telemetry/__init__.py": [
+    "opengen.telemetry.cost_tracker"
+  ],
+  "src/opengen/telemetry/cost_tracker.py": [
+    "opengen.domain.provider",
+    "typing"
+  ]
+}

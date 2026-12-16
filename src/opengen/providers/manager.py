@@ -14,6 +14,13 @@ from opengen.config import settings
 from opengen.domain.errors import ProviderError
 from opengen.domain.provider import TokenCostReport
 from opengen.providers.registry import MODEL_REGISTRY
+from opengen.providers.exemplars import build_compact_schema_json, get_exemplar_for_model
+from opengen.providers.router import (
+    classify_task_complexity,
+    infer_parameter_tier,
+    is_local_model,
+    resolve_execution_model,
+)
 from opengen.hardware.governor import hardware_governor
 from opengen.hardware.memory_guard import MemoryGuard
 
@@ -91,13 +98,21 @@ class ProviderManager:
         api_key: Optional[str] = None,
         fallbacks: Optional[List[str]] = None,
         temperature: float = 0.1,
-        max_output_tokens: Optional[int] = None
+        max_output_tokens: Optional[int] = None,
+        task_complexity: str = "auto",
+        prefer_local_for_small: bool = True,
     ) -> Tuple[T, TokenCostReport]:
         """
-        Executes structured generation using LiteLLM with 1-turn reflection self-healing and fallback cascade.
-        Enforces adaptive hardware token budgeting and proactive memory guarding.
+        Executes structured generation using LiteLLM with complexity-tiered local-first routing,
+        small-model exemplar scaffolding, 1-turn reflection self-healing, and fallback cascade.
         """
-        target_model = model or self.default_model
+        base_model = model or self.default_model
+        complexity = classify_task_complexity(prompt, response_model, explicit=task_complexity)
+        target_model = (
+            resolve_execution_model(base_model, complexity)
+            if (model is None and prefer_local_for_small)
+            else base_model
+        )
         effective_key = api_key or self.api_key
         fallback_chain = fallbacks or [settings.DEFAULT_FAST_MODEL, settings.DEFAULT_LOCAL_MODEL]
         models_to_try = [target_model] + [f for f in fallback_chain if f != target_model]
@@ -123,6 +138,26 @@ class ProviderManager:
 
         raise ProviderError(f"All configured provider models failed. Last error: {last_error}")
 
+    @staticmethod
+    def _is_remote_endpoint_target(model_name: str) -> bool:
+        """
+        Determines if a model request should be dispatched to the remote GPU proxy.
+        Fully model-agnostic: supports 'remote/<model>', local aliases, and unauthenticated openai/ routes.
+        """
+        if not settings.REMOTE_BASE_URL:
+            return False
+        if model_name.startswith("remote/"):
+            return True
+        if "opengen" in model_name or "qwen" in model_name:
+            return True
+        if model_name.startswith("openai/") and not settings.OPENAI_API_KEY:
+            return True
+        if model_name in [settings.DEFAULT_PRIMARY_MODEL, settings.DEFAULT_LLM_MODEL] and not (
+            settings.ANTHROPIC_API_KEY or settings.OPENAI_API_KEY or settings.GEMINI_API_KEY or settings.DEEPSEEK_API_KEY
+        ):
+            return True
+        return False
+
     def _call_model(
         self,
         model: str,
@@ -136,8 +171,12 @@ class ProviderManager:
         import litellm
         litellm.drop_params = True
 
-        schema_json = json.dumps(response_model.model_json_schema())
-        full_system = f"{system_prompt}\nTarget JSON Schema:\n{schema_json}{NEGATIVE_AESTHETIC_INVARIANT}"
+        tier = infer_parameter_tier(model)
+        local_mode = is_local_model(model)
+        schema_json = build_compact_schema_json(response_model, compact=True)
+        exemplar = get_exemplar_for_model(response_model) if tier in {"tiny", "small"} else None
+        exemplar_block = f"\nExample Output:\n{exemplar}" if exemplar else ""
+        full_system = f"{system_prompt}\nSchema:{schema_json}{exemplar_block}{NEGATIVE_AESTHETIC_INVARIANT}"
 
         kwargs: Dict[str, Any] = {
             "model": model,
@@ -146,9 +185,15 @@ class ProviderManager:
                 {"role": "user", "content": prompt}
             ],
             "temperature": temperature,
-            "timeout": 90,
+            "timeout": 45 if local_mode else 15,
+            "num_retries": 0,
             "stop": getattr(settings, "MAX_STREAM_STOP_TOKENS", ["\n\n\n", "```", "<|im_end|>"])
         }
+        if local_mode and "ollama" in model:
+            kwargs["format"] = "json"
+            kwargs["keep_alive"] = "0s"
+        elif any(p in model for p in ("openai/", "deepseek/", "openrouter/")):
+            kwargs["response_format"] = {"type": "json_object"}
 
         # Apply adaptive hardware token budgeting
         if settings.ENABLE_HARDWARE_ADAPTATION:
@@ -157,13 +202,19 @@ class ProviderManager:
         elif max_output_tokens:
             kwargs["max_tokens"] = max_output_tokens
 
-        # Resolve API keys & base URLs across providers
+        # Resolve API keys & base URLs across providers (Vendor-Agnostic)
         if api_key:
             kwargs["api_key"] = api_key
+        elif self._is_remote_endpoint_target(model):
+            kwargs["api_base"] = f"{settings.REMOTE_BASE_URL.rstrip('/')}/v1" if not settings.REMOTE_BASE_URL.endswith("/v1") else settings.REMOTE_BASE_URL
+            kwargs["api_key"] = settings.REMOTE_API_TOKEN or "dummy-token"
+            if model.startswith("remote/"):
+                kwargs["model"] = f"openai/{model[7:]}"
         elif "gemini" in model and settings.GEMINI_API_KEY:
             kwargs["api_key"] = settings.GEMINI_API_KEY
-        elif "openai" in model and settings.OPENAI_API_KEY:
-            kwargs["api_key"] = settings.OPENAI_API_KEY
+        elif "openai" in model:
+            if settings.OPENAI_API_KEY:
+                kwargs["api_key"] = settings.OPENAI_API_KEY
         elif "anthropic" in model and settings.ANTHROPIC_API_KEY:
             kwargs["api_key"] = settings.ANTHROPIC_API_KEY
         elif "deepseek" in model and settings.DEEPSEEK_API_KEY:
@@ -174,6 +225,8 @@ class ProviderManager:
             kwargs["api_key"] = settings.TOGETHER_API_KEY
         elif "ollama" in model:
             kwargs["api_base"] = settings.OLLAMA_BASE_URL
+            if settings.REMOTE_API_TOKEN:
+                kwargs["extra_headers"] = {"Authorization": f"Bearer {settings.REMOTE_API_TOKEN}"}
         elif "vllm" in model:
             kwargs["api_base"] = settings.VLLM_BASE_URL
         elif "local" in model:
@@ -224,16 +277,77 @@ class ProviderManager:
         out_tokens = getattr(usage, "completion_tokens", len(raw_text.split()) * 2) if usage else 0
 
         cap = MODEL_REGISTRY.get(model)
-        rate_in = cap.input_cost_per_m if cap else 0.30
-        rate_out = cap.output_cost_per_m if cap else 2.50
+        rate_in = 0.0 if is_local_model(model) else (cap.input_cost_per_m if cap else 0.30)
+        rate_out = 0.0 if is_local_model(model) else (cap.output_cost_per_m if cap else 2.50)
         cost_usd = round(((in_tokens / 1_000_000.0) * rate_in) + ((out_tokens / 1_000_000.0) * rate_out), 6)
 
         return validated_model, TokenCostReport(
             model_used=model,
+            provider_used=cap.provider_name if cap else ("local" if is_local_model(model) else "cloud"),
             input_tokens=in_tokens,
             output_tokens=out_tokens,
-            cost_usd=cost_usd
+            cost_usd=cost_usd,
+            local_operations_count=1 if is_local_model(model) else 0,
         )
+
+    def chat_with_tools(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.1,
+        timeout: int = 60
+    ) -> Any:
+        """
+        Executes a multi-turn chat completion with optional tool definitions.
+        Supports OpenAI tool-calling protocol for remote Kaggle Qwen 2.5 and local models.
+        """
+        import litellm
+        litellm.drop_params = True
+        litellm.num_retries = 0
+
+        target_model = model or self.default_model
+
+        kwargs: Dict[str, Any] = {
+            "model": target_model,
+            "messages": messages,
+            "temperature": temperature,
+            "timeout": timeout,
+            "num_retries": 0,
+        }
+
+        if tools:
+            kwargs["tools"] = tools
+            kwargs["tool_choice"] = "auto"
+
+        # Resolve credentials (Vendor-Agnostic)
+        if self._is_remote_endpoint_target(target_model):
+            kwargs["api_base"] = f"{settings.REMOTE_BASE_URL.rstrip('/')}/v1" if not settings.REMOTE_BASE_URL.endswith("/v1") else settings.REMOTE_BASE_URL
+            kwargs["api_key"] = settings.REMOTE_API_TOKEN or "dummy-token"
+            if target_model.startswith("remote/"):
+                kwargs["model"] = f"openai/{target_model[7:]}"
+        elif "openai" in target_model:
+            if settings.OPENAI_API_KEY:
+                kwargs["api_key"] = settings.OPENAI_API_KEY
+        elif "gemini" in target_model and settings.GEMINI_API_KEY:
+            kwargs["api_key"] = settings.GEMINI_API_KEY
+        elif "anthropic" in target_model and settings.ANTHROPIC_API_KEY:
+            kwargs["api_key"] = settings.ANTHROPIC_API_KEY
+        elif "ollama" in target_model:
+            kwargs["api_base"] = settings.OLLAMA_BASE_URL
+            if settings.REMOTE_API_TOKEN:
+                kwargs["extra_headers"] = {"Authorization": f"Bearer {settings.REMOTE_API_TOKEN}"}
+
+        with hardware_governor.guard(operation_name=f"chat_{target_model}"):
+            response = litellm.completion(**kwargs)
+
+        if self.cost_tracker is not None:
+            usage = getattr(response, "usage", None)
+            in_toks = getattr(usage, "prompt_tokens", 0) or 0
+            out_toks = getattr(usage, "completion_tokens", 0) or 0
+            self.cost_tracker.record_usage(target_model, int(in_toks), int(out_toks))
+
+        return response.choices[0].message
 
 
 provider_manager = ProviderManager()

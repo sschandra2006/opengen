@@ -4,8 +4,16 @@ Compiles creative briefs and video audit saliency into high-converting
 OpenGen IR v1.1.0 projects strictly capped under 30 seconds.
 """
 from typing import Dict, Any, Optional
+from pydantic import BaseModel
 from opengen.domain.brand import BrandKitSpec
 from opengen.engines.motion.models import FootageAuditReport
+
+
+class _AdCopyLines(BaseModel):
+    hook: str
+    agitate: str
+    climax: str
+    cta: str
 
 
 class AdDirectorAgent:
@@ -58,6 +66,21 @@ class AdDirectorAgent:
         agitate_text = " ".join(words[5:12]) if len(words) > 5 else "The Old Manual Method Is Costing You Hours."
         climax_text = " ".join(words[12:20]) if len(words) > 12 else f"{brand_name} Delivers Instant Automation."
         cta_text = f"Try {brand_name} Now"
+
+        if self.provider_mgr is not None:
+            try:
+                copy_res, _ = self.provider_mgr.generate_structured(
+                    prompt=f"Write 4 punchy short-form ad lines (<=8 words each) for: {brief[:400]}",
+                    response_model=_AdCopyLines,
+                    system_prompt="You are a direct-response creative director. Keep copy human, crisp, zero emojis.",
+                    task_complexity="trivial_local",
+                )
+                hook_headline = copy_res.hook or hook_headline
+                agitate_text = copy_res.agitate or agitate_text
+                climax_text = copy_res.climax or climax_text
+                cta_text = copy_res.cta or cta_text
+            except Exception:
+                pass
 
         # Construct compliant OpenGen IR v1.1.0 Project
         project_ir = {

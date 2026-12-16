@@ -21,6 +21,9 @@ VOICESTUDIO_API = os.getenv("VOICESTUDIO_API_URL", "http://127.0.0.1:3900")
 class AudioEngine:
     """Master generation engine for voiceover, narration, and audio mastering."""
 
+    last_is_fallback: bool = False
+    last_fallback_reason: Optional[str] = None
+
     @classmethod
     def generate_speech(
         cls,
@@ -28,7 +31,8 @@ class AudioEngine:
         voice: str = "narrator",
         output_path: Optional[str] = None,
         apply_dsp_mastering: bool = True,
-        style: str = "conversational"
+        style: str = "conversational",
+        audio_prompt_path: Optional[str] = None,
     ) -> str:
         """
         Synthesizes speech using VoiceStudio local daemon, edge-tts, or procedural fallback,
@@ -49,45 +53,88 @@ class AudioEngine:
         raw_out = str(out_file.with_name(f"{out_file.stem}_raw.mp3"))
 
         generated = False
+        cls.last_is_fallback = False
+        cls.last_fallback_reason = None
+
+        # Attempt 0: Chatterbox expressive human TTS (GPU + chatterbox installed)
+        clone_skipped = False
+        try:
+            from opengen.engines.audio.chatterbox_adapter import ChatterboxAdapter
+            if ChatterboxAdapter.is_available():
+                raw_wav = str(out_file.with_name(f"{out_file.stem}_cb.wav"))
+                ChatterboxAdapter.synthesize(
+                    script,
+                    raw_wav,
+                    audio_prompt_path=audio_prompt_path,
+                )
+                raw_out = raw_wav
+                generated = True
+                logger.info("Speech generated via Chatterbox expressive TTS.")
+            elif audio_prompt_path:
+                clone_skipped = True
+        except Exception as cb_err:
+            if audio_prompt_path:
+                clone_skipped = True
+            logger.debug(f"Chatterbox skipped: {cb_err}")
+
+        # Attempt 0.5: Kokoro ONNX fast local CPU TTS
+        if not generated:
+            try:
+                from opengen.engines.audio.kokoro_adapter import KokoroOnnxAdapter
+                if KokoroOnnxAdapter.is_available():
+                    raw_wav = str(out_file.with_name(f"{out_file.stem}_kk.wav"))
+                    KokoroOnnxAdapter.synthesize(script, raw_wav, voice=voice)
+                    raw_out = raw_wav
+                    generated = True
+                    logger.info("Speech generated via Kokoro ONNX local TTS.")
+            except Exception as kk_err:
+                logger.debug(f"Kokoro ONNX skipped: {kk_err}")
 
         # Attempt 1: VoiceStudio REST API daemon
-        try:
-            import httpx
-            with httpx.Client(timeout=10.0) as client:
-                res = client.post(
-                    f"{VOICESTUDIO_API}/v1/audio/speech",
-                    json={"model": "kokoro", "input": script, "voice": voice}
-                )
-                if res.status_code == 200:
-                    with open(raw_out, "wb") as f:
-                        f.write(res.content)
-                    generated = True
-                    logger.info("Speech generated via VoiceStudio local daemon.")
-        except Exception:
-            pass
+        if not generated:
+            try:
+                import httpx
+                with httpx.Client(timeout=10.0) as client:
+                    res = client.post(
+                        f"{VOICESTUDIO_API}/v1/audio/speech",
+                        json={"model": "kokoro", "input": script, "voice": voice}
+                    )
+                    if res.status_code == 200:
+                        with open(raw_out, "wb") as f:
+                            f.write(res.content)
+                        generated = True
+                        logger.info("Speech generated via VoiceStudio local daemon.")
+            except Exception:
+                pass
 
         # Attempt 2: edge-tts fallback
         if not generated:
             try:
                 import edge_tts
                 import asyncio
+                edge_voice = "en-US-AriaNeural" if "female" in voice.lower() else "en-US-GuyNeural"
                 async def _run():
-                    comm = edge_tts.Communicate(script, "en-US-GuyNeural")
+                    comm = edge_tts.Communicate(script, edge_voice)
                     await comm.save(raw_out)
                 asyncio.run(_run())
                 if os.path.exists(raw_out) and os.path.getsize(raw_out) > 0:
                     generated = True
-                    logger.info("Speech generated via edge-tts.")
+                    if clone_skipped:
+                        cls.last_is_fallback = True
+                        cls.last_fallback_reason = "chatterbox_unavailable_voice_cloning_skipped"
+                    logger.info(f"Speech generated via edge-tts ({edge_voice}).")
             except Exception:
                 pass
 
         # Attempt 3: Procedural FFmpeg tone for local test environments
         if not generated:
+            cls.last_is_fallback = True
+            cls.last_fallback_reason = "tts_providers_unavailable_using_ffmpeg_sine"
             ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
             words_count = max(1, len(text.split()))
             estimated_duration = max(2.0, words_count * 0.4)
             cmd = [
-                ffmpeg_bin, "-y",
+                ffmpeg_bin, "-nostdin", "-y",
                 "-f", "lavfi",
                 "-i", f"sine=frequency=220:duration={estimated_duration}",
                 "-af", "afade=t=out:st=1.5:d=0.5",
@@ -95,10 +142,14 @@ class AudioEngine:
                 raw_out
             ]
             try:
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+                subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
                 generated = True
-            except Exception:
-                Path(raw_out).touch()
+            except Exception as ff_err:
+                raise RuntimeError(f"Audio synthesis failed cleanly (no TTS backend and ffmpeg fallback errored: {ff_err})")
+
+        if clone_skipped and not cls.last_is_fallback:
+            cls.last_is_fallback = True
+            cls.last_fallback_reason = "chatterbox_unavailable_voice_cloning_skipped"
 
         # DSP Mastering Chain: High-Pass 80Hz + EBU R128 (-14 LUFS, -1.5 dBTP)
         if apply_dsp_mastering and os.path.exists(raw_out) and os.path.getsize(raw_out) > 0:
@@ -123,7 +174,7 @@ class AudioEngine:
         """
         ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
         cmd = [
-            ffmpeg_bin, "-y",
+            ffmpeg_bin, "-nostdin", "-y",
             "-i", input_audio_path,
             "-af", "highpass=f=80,loudnorm=I=-14:TP=-1.5:LRA=11",
             "-c:a", "libmp3lame" if output_audio_path.endswith(".mp3") else "aac",
@@ -131,7 +182,7 @@ class AudioEngine:
             output_audio_path
         ]
         try:
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             return output_audio_path
         except Exception:
             shutil.copy2(input_audio_path, output_audio_path)

@@ -10,7 +10,6 @@ from rich.console import Console
 from rich.table import Table
 
 from opengen.config import settings
-from opengen.client import OpenGenClient
 
 app = typer.Typer(
     name="opengen",
@@ -18,7 +17,21 @@ app = typer.Typer(
     no_args_is_help=True
 )
 console = Console()
-client = OpenGenClient()
+
+
+class _LazyClient:
+    """Delays heavy engine imports until a CLI command accesses a client namespace."""
+
+    _instance = None
+
+    def __getattr__(self, name: str):
+        if self._instance is None:
+            from opengen.client import OpenGenClient
+            self._instance = OpenGenClient()
+        return getattr(self._instance, name)
+
+
+client = _LazyClient()
 
 # Sub-command groups
 doc_app = typer.Typer(help="Engine A: Word and PDF document generation.", no_args_is_help=True)
@@ -26,22 +39,34 @@ pres_app = typer.Typer(help="Engine B: Native PowerPoint presentation generation
 img_app = typer.Typer(help="Engine C: FLUX raster and Recraft vector SVG generation.", no_args_is_help=True)
 hw_app = typer.Typer(help="Engine D: Pure realistic handwriting synthesis.", no_args_is_help=True)
 motion_app = typer.Typer(help="Engine E: Motion Graphics & Performance Video Ads.", no_args_is_help=True)
+social_app = typer.Typer(help="Engine 6: Social Media Studio (10-Reel Batch Factory, Review Gate & Publishing).", no_args_is_help=True)
 brand_app = typer.Typer(help="Cross-Studio Brand Kits and Design Tokens.", no_args_is_help=True)
 critic_app = typer.Typer(help="Autonomous Creative Critic Gate across all 5 studios.", no_args_is_help=True)
 config_app = typer.Typer(help="Configuration and provider diagnostics.", no_args_is_help=True)
 hardware_app = typer.Typer(help="Adaptive hardware compute inspection & tier governance.", no_args_is_help=True)
 graph_app = typer.Typer(help="Graphify Knowledge Graph memory & token reduction.", no_args_is_help=True)
+skillopt_app = typer.Typer(help="Self-evolving SkillOpt anti-slop prompt optimizer.", no_args_is_help=True)
+audio_app = typer.Typer(help="Engine 6: TTS voiceover, music beds, and EBU R128 mastering.", no_args_is_help=True)
+ui_app = typer.Typer(help="Engine 7: Token-bound Tailwind/shadcn UI page generator.", no_args_is_help=True)
+spreadsheet_app = typer.Typer(help="Engine 8: Styled XLSX and CSV workbook builder.", no_args_is_help=True)
+jobs_app = typer.Typer(help="Inspect persisted jobs and submit CSAT feedback.", no_args_is_help=True)
 
 app.add_typer(doc_app, name="document")
 app.add_typer(pres_app, name="presentation")
 app.add_typer(img_app, name="image")
 app.add_typer(hw_app, name="handwriting")
 app.add_typer(motion_app, name="motion")
+app.add_typer(social_app, name="social")
 app.add_typer(brand_app, name="brand")
 app.add_typer(critic_app, name="critic")
 app.add_typer(config_app, name="config")
 app.add_typer(hardware_app, name="hardware")
 app.add_typer(graph_app, name="graph")
+app.add_typer(skillopt_app, name="skillopt")
+app.add_typer(audio_app, name="audio")
+app.add_typer(ui_app, name="ui")
+app.add_typer(spreadsheet_app, name="spreadsheet")
+app.add_typer(jobs_app, name="jobs")
 
 
 # -------------------------------------------------------------------------
@@ -65,8 +90,10 @@ def run_mcp(
     transport: str = typer.Option("stdio", "--transport", "-t", help="Transport mode: stdio or sse")
 ):
     """Runs the Model Context Protocol (MCP) server for Claude Desktop and Antigravity IDE."""
+    import sys
     from opengen.mcp.server import run_stdio_server
-    console.print("[dim]Starting OpenGen MCP stdio server...[/dim]")
+    sys.stderr.write("Starting OpenGen MCP stdio server...\n")
+    sys.stderr.flush()
     run_stdio_server()
 
 
@@ -630,6 +657,52 @@ def graph_query(
     console.print(dense_context)
 
 
+@graph_app.command("code-build")
+def graph_code_build():
+    """Builds AST Codebase Knowledge Graph under .planning/graphs/ (0 AI tokens)."""
+    from opengen.graph.codebase_graph import CodebaseGraphBuilder
+    builder = CodebaseGraphBuilder()
+    json_path, md_path = builder.save()
+    console.print(f"[bold green]Graphify built:[/bold green] {json_path} & {md_path}")
+
+
+@graph_app.command("code-query")
+def graph_code_query(term: str = typer.Argument(..., help="Symbol, class, method, or file substring")):
+    """Queries AST Codebase Graphify for sub-1k-token symbol context."""
+    import json
+    from opengen.graph.codebase_graph import CodebaseGraphBuilder
+    res = CodebaseGraphBuilder().query(term)
+    console.print_json(json.dumps(res))
+
+
+@skillopt_app.command("status")
+def skillopt_status():
+    """Displays active SkillOpt evolved prompt ledger and acceptance history."""
+    import json
+    from opengen.skillopt import SkillOptimizer
+    console.print_json(json.dumps(SkillOptimizer().load_ledger()))
+
+
+@graph_app.command("ponytail-audit")
+def graph_ponytail_audit(
+    max_lines: int = typer.Option(60, "--max-lines", help="Ponytail max lines per function"),
+    max_file_loc: int = typer.Option(350, "--max-file-loc", help="Max lines per module")
+):
+    """Audits codebase for Ponytail function/file bloat."""
+    import json
+    from opengen.graph.codebase_graph import CodebaseGraphBuilder
+    res = CodebaseGraphBuilder().ponytail_audit(max_fn_lines=max_lines, max_file_loc=max_file_loc)
+    console.print_json(json.dumps(res))
+
+
+@skillopt_app.command("status")
+def skillopt_status():
+    """Displays active SkillOpt evolved prompt ledger and acceptance history."""
+    import json
+    from opengen.skillopt import SkillOptimizer
+    console.print_json(json.dumps(SkillOptimizer().load_ledger()))
+
+
 # -------------------------------------------------------------------------
 # Configuration & Diagnostics CLI Commands
 # -------------------------------------------------------------------------
@@ -720,6 +793,197 @@ def hardware_policy():
     table.add_row("Preferred Doc Extractor", policy['preferred_doc_extractor'])
 
     console.print(table)
+
+
+# -------------------------------------------------------------------------
+# Social Studio (Engine 6) CLI Commands
+# -------------------------------------------------------------------------
+
+@social_app.command("batch")
+def social_batch(
+    content: Path = typer.Option(Path("./content"), "--content", "-c", help="Directory with raw video footage"),
+    music: Path = typer.Option(Path("./music"), "--music", "-m", help="Directory with audio tracks"),
+    count: int = typer.Option(10, "--count", "-n", help="Number of staged reels to generate"),
+    template: str = typer.Option("tweet-aura", "--template", "-t", help="Template: 'tweet-aura' or 'safezone-tutorial'"),
+    staging: Path = typer.Option(Path("output/staged_reels"), "--staging", "-s", help="Output staging directory"),
+    duration: float = typer.Option(29.7, "--duration", "-d", help="Video duration in seconds")
+):
+    """Generates a batch of viral vertical reels from content/ and music/."""
+    console.print(f"[bold cyan]🎬 OpenGen Social Studio: Generating batch of {count} reels (Template: {template})...[/bold cyan]")
+    template_key = template.replace("-", "_")
+    try:
+        res = client.social.generate_batch(
+            content_dir=str(content),
+            music_dir=str(music),
+            staging_dir=str(staging),
+            count=count,
+            template=template_key,
+            duration=duration
+        )
+        console.print(f"[bold green]✅ Successfully staged {res['total_reels']} reels in: {res['staging_dir']}[/bold green]")
+        if "effort_audit" in res:
+            audit = res["effort_audit"]
+            console.print(f"📊 Effort-Era Matrix: [bold yellow]{audit.get('premium_percentage')}% in The Premium Stack[/bold yellow]")
+        if "effort_map_html" in res:
+            console.print(f"🗺️ Effort Map Report: file:///{Path(res['effort_map_html']).resolve()}".replace("\\", "/"))
+    except Exception as e:
+        console.print(f"[bold red]❌ Batch generation failed: {e}[/bold red]")
+        raise typer.Exit(code=1)
+
+
+@social_app.command("review")
+def social_review(
+    list_reels: bool = typer.Option(True, "--list", "-l", help="List staged reels with status and clickable paths"),
+    manifest: Path = typer.Option(Path("output/staged_reels/batch_manifest.json"), "--manifest", "-m", help="Path to batch manifest")
+):
+    """Displays the human-in-the-loop review dashboard with clickable links."""
+    if not manifest.exists():
+        console.print(f"[bold yellow]⚠️ No manifest found at {manifest}. Run 'opengen social batch' first.[/bold yellow]")
+        raise typer.Exit(code=1)
+
+    summaries = client.social.review(manifest_path=str(manifest))
+    table = Table(title=f"🎬 OpenGen Staged Reels Review ({len(summaries)} Reels)")
+    table.add_column("ID", style="bold cyan", no_wrap=True)
+    table.add_column("Character", style="white")
+    table.add_column("Format", style="magenta")
+    table.add_column("Stack Score", style="yellow")
+    table.add_column("Status", style="bold", no_wrap=True)
+    table.add_column("Preview URL", style="blue")
+
+    for s in summaries:
+        st_color = "yellow" if s["status"] == "PENDING_REVIEW" else ("green" if s["status"] == "APPROVED" else "red")
+        table.add_row(
+            s["id"],
+            s["character"],
+            s["format"],
+            str(s["stack_score"]),
+            f"[{st_color}]{s['status']}[/{st_color}]",
+            s["video_url"]
+        )
+
+    console.print(table)
+    console.print("[dim]Use 'opengen social approve --all' or 'opengen social approve 1, 3, 5' to approve reels.[/dim]")
+
+
+@social_app.command("approve")
+def social_approve(
+    reel_ids: Optional[str] = typer.Argument(None, help="Comma-separated reel IDs (e.g. '1, 3, 5' or 'reel_01')"),
+    all_reels: bool = typer.Option(False, "--all", "-a", help="Approve all staged reels"),
+    manifest: Path = typer.Option(Path("output/staged_reels/batch_manifest.json"), "--manifest", "-m", help="Path to batch manifest")
+):
+    """Approves staged reels for publishing (all or selective)."""
+    if not manifest.exists():
+        console.print(f"[bold red]❌ Manifest not found at {manifest}[/bold red]")
+        raise typer.Exit(code=1)
+
+    targets = None
+    if not all_reels and reel_ids:
+        raw_ids = [x.strip() for x in reel_ids.split(",") if x.strip()]
+        targets = []
+        for rid in raw_ids:
+            if rid.isdigit():
+                targets.append(f"reel_{int(rid):02d}")
+            else:
+                targets.append(rid)
+
+    approved = client.social.approve(reel_ids=targets, manifest_path=str(manifest))
+    console.print(f"[bold green]✅ Approved {len(approved)} reel(s): {approved}[/bold green]")
+    console.print("[dim]Approved reels are now unlocked for 'opengen social publish --approved'.[/dim]")
+
+
+@social_app.command("publish")
+def social_publish(
+    approved_only: bool = typer.Option(True, "--approved", "-a", help="Publish only approved reels"),
+    publisher: str = typer.Option("postiz", "--publisher", "-p", help="Publisher connector: 'postiz' or 'instagram'"),
+    manifest: Path = typer.Option(Path("output/staged_reels/batch_manifest.json"), "--manifest", "-m", help="Path to batch manifest")
+):
+    """Publishes approved reels to Instagram, TikTok, and YouTube Shorts."""
+    if not manifest.exists():
+        console.print(f"[bold red]❌ Manifest not found at {manifest}[/bold red]")
+        raise typer.Exit(code=1)
+
+    res = client.social.publish(manifest_path=str(manifest), publisher=publisher)
+    if res.get("status") == "BLOCKED_PENDING_REVIEW":
+        console.print(f"[bold yellow]⚠️ {res['message']}[/bold yellow]")
+        console.print(f"Pending: {res.get('pending_count')} reel(s). Run 'opengen social approve --all' first.")
+    else:
+        console.print(f"[bold green]🚀 Successfully published {res.get('published_count', 0)} approved reel(s) via {publisher}![/bold green]")
+
+
+@audio_app.command("speak")
+def audio_speak(
+    text: str = typer.Argument(..., help="Speech script text"),
+    voice: str = typer.Option("narrator", "--voice", "-v"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o"),
+):
+    """Synthesizes speech voiceover mastered to -14 LUFS."""
+    res = client.audio.generate(text=text, voice=voice, output_path=output)
+    fb = f" [yellow](fallback: {res.fallback_reason})[/yellow]" if res.is_fallback else ""
+    console.print(f"[bold green]Saved audio:[/bold green] {res.file_path}{fb}")
+
+
+@ui_app.command("page")
+def ui_page(
+    prompt: str = typer.Argument(..., help="UI page description"),
+    design_world: str = typer.Option("obsidian_fintech", "--theme", "-t"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o"),
+):
+    """Generates an accessible Tailwind HTML page with CriticGate auto-heal."""
+    res = client.ui.generate_page(prompt=prompt, design_world=design_world, output_path=output)
+    console.print(f"[bold green]Saved HTML UI:[/bold green] {res.file_path} (score={res.critic_score})")
+
+
+@spreadsheet_app.command("create")
+def spreadsheet_create(
+    title: str = typer.Argument(..., help="Workbook title"),
+    headers: str = typer.Option("Item,Value", "--headers", help="Comma-separated headers"),
+    output: Optional[Path] = typer.Option(None, "--output", "-o"),
+):
+    """Creates a styled XLSX (or CSV fallback) spreadsheet workbook."""
+    cols = [h.strip() for h in headers.split(",") if h.strip()]
+    res = client.spreadsheets.create(title=title, sheets=[{"name": "Sheet1", "headers": cols, "rows": []}], output_path=output)
+    console.print(f"[bold green]Saved {res['format'].upper()}:[/bold green] {res['file_path']}")
+
+
+@app.command("setup-tools")
+def setup_tools(
+    tools: Optional[str] = typer.Option(None, "--tools", help="Comma-separated tools: typst,vtracer,kokoro,minilm"),
+    all_tools: bool = typer.Option(False, "--all", help="Select all supported Rust binaries and ONNX packs"),
+    dry_run: bool = typer.Option(True, "--dry-run/--apply", help="Preview download URLs and install status without fetching"),
+):
+    """Inspects or installs prebuilt Rust CLI runtimes (typst, vtracer) and local ONNX packs."""
+    from opengen.hardware.bootstrap import ToolchainBootstrapper
+
+    selected = None if (all_tools or not tools) else [t.strip() for t in tools.split(",") if t.strip()]
+    plan = ToolchainBootstrapper.plan_install(selected)
+    table = Table(title="OpenGen Toolchain & Local ONNX Setup")
+    table.add_column("Tool")
+    table.add_column("Kind")
+    table.add_column("Version")
+    table.add_column("Status")
+    table.add_column("Target")
+    for item in plan:
+        status_str = "[green]installed[/green]" if item["installed"] else ("[cyan]planned[/cyan]" if dry_run else "[yellow]download[/yellow]")
+        if not dry_run and not item["installed"] and item["url"]:
+            ext = ".onnx" if item["kind"] == "onnx_model" else Path(item["url"]).suffix
+            dest = Path(item["target_dir"]) / f"{item['tool']}{ext}"
+            ToolchainBootstrapper.download_verified(item["url"], dest, make_executable=(item["kind"] == "binary"))
+            status_str = "[green]installed[/green]"
+        table.add_row(item["tool"], item["kind"], item["version"], status_str, item["target_dir"])
+    console.print(table)
+
+
+@jobs_app.command("feedback")
+def jobs_feedback(
+    job_id: str = typer.Argument(..., help="Job ID to rate"),
+    rating: float = typer.Option(5.0, "--rating", "-r", help="CSAT rating (1-5 stars or 0-100)"),
+    accepted: bool = typer.Option(True, "--accepted/--rejected", help="Whether output was accepted"),
+    notes: Optional[str] = typer.Option(None, "--notes", "-n", help="Optional qualitative feedback"),
+    engine: Optional[str] = typer.Option(None, "--engine", "-e", help="Override engine name"),
+):
+    """Submits customer satisfaction feedback to update the anti-bias harness ledger."""
+    res = client.jobs.feedback(job_id=job_id, rating=rating, accepted=accepted, notes=notes, engine=engine)
+    console.print(f"[bold green]Recorded CSAT feedback:[/bold green] engine={res['engine']} score={res['csat_100']} decayed_csat={res['decayed_engine_csat']}")
 
 
 if __name__ == "__main__":

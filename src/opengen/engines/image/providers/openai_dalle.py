@@ -50,7 +50,8 @@ class OpenAIDalleAdapter(AbstractImageProvider):
                 data = res.json()
                 b64_data = data["data"][0]["b64_json"]
                 img_bytes = base64.b64decode(b64_data)
-                return img_bytes, "image/png", 0.040
+                cost = 0.080 if size != "1024x1024" else 0.040
+                return img_bytes, "image/png", cost
         except Exception as e:
             logger.error(f"OpenAI DALL-E 3 generation failed: {e}")
             raise ProviderError(f"DALL-E 3 generation failed: {e}") from e

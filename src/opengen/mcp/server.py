@@ -16,14 +16,30 @@ logger = logging.getLogger(__name__)
 # Initialize shared SDK client instance
 client = OpenGenClient()
 
-# Check if official mcp package is available
-try:
-    from mcp.server.fastmcp import FastMCP
-    _HAS_FASTMCP = True
-    mcp = FastMCP("OpenGen", description="Self-Hostable AI Multi-Modal Generation Framework (Documents, Presentations, Images, Handwriting, Video Ads)")
-except ImportError:
-    _HAS_FASTMCP = False
-    mcp = None
+_HAS_FASTMCP = False
+mcp = None
+
+
+def _init_fastmcp():
+    """Lazy-initializes FastMCP/MCPServer only when OPENGEN_USE_FASTMCP=1."""
+    global _HAS_FASTMCP, mcp
+    if mcp is not None:
+        return mcp
+    try:
+        try:
+            from mcp.server.mcpserver import MCPServer
+            mcp = MCPServer("OpenGen", description="Self-Hostable AI Multi-Modal Generation Framework")
+        except (ImportError, ModuleNotFoundError):
+            from mcp.server.fastmcp import FastMCP
+            mcp = FastMCP("OpenGen", description="Self-Hostable AI Multi-Modal Generation Framework")
+        _HAS_FASTMCP = True
+        for name, fn in MCP_TOOLS.items():
+            mcp.tool(name=name, description=fn.__doc__ or "")(fn)
+    except Exception as mcp_init_err:
+        logger.warning(f"MCP official library not initialized ({mcp_init_err}).")
+        _HAS_FASTMCP = False
+        mcp = None
+    return mcp
 
 
 # -------------------------------------------------------------------------
@@ -32,49 +48,26 @@ except ImportError:
 
 def tool_create_document(
     content_json: str,
-    output_format: str = "docx",
+    output_format: str = "both",
     title: str = "Document"
 ) -> Dict[str, Any]:
     """Creates a fresh document from structured content or JSON into an isolated run directory."""
-    import tempfile
-    import docx
-
     try:
         data = json.loads(content_json) if isinstance(content_json, str) else content_json
     except Exception:
         data = {"title": title, "content": content_json}
 
-    # If a valid template exists in TEMPLATES_DIR, use it; otherwise build a clean starter DOCX in temp
-    existing_tpl = next(settings.TEMPLATES_DIR.glob("*.docx"), None) if settings.TEMPLATES_DIR.exists() else None
-    if existing_tpl:
-        res = client.documents.populate(
-            template=str(existing_tpl),
-            instruction=title,
-            jinja2_context=data if isinstance(data, dict) else {"content": data}
-        )
-    else:
-        job_id, run_dir = settings.allocate_run_dir("documents")
-        out_docx = run_dir / f"{title.replace(' ', '_')}_{job_id}.docx"
-        doc = docx.Document()
-        doc.add_heading(str(data.get("title", title)) if isinstance(data, dict) else title, level=0)
-        if isinstance(data, dict):
-            if "content" in data and data["content"]:
-                doc.add_paragraph(str(data["content"]))
-            for sec in data.get("sections", []):
-                if isinstance(sec, dict):
-                    if sec.get("heading"):
-                        doc.add_heading(str(sec["heading"]), level=1)
-                    if sec.get("body"):
-                        doc.add_paragraph(str(sec["body"]))
-                else:
-                    doc.add_paragraph(str(sec))
-        else:
-            doc.add_paragraph(str(data))
+    sections = None
+    if isinstance(data, dict):
+        if "sections" in data and isinstance(data["sections"], list):
+            sections = data["sections"]
+        elif "content" in data and data["content"]:
+            sections = [{"heading": "Executive Summary", "content": str(data["content"])}]
 
-        with tempfile.TemporaryDirectory(prefix="opengen_fresh_") as tmp_dir:
-            staged = f"{tmp_dir}/fresh.docx"
-            doc.save(staged)
-            res = client.documents.populate(template=staged, output_docx_path=str(out_docx), instruction=title)
+    res = client.documents.create(
+        title=str(data.get("title", title)) if isinstance(data, dict) else title,
+        sections=sections
+    )
 
     return {
         "job_id": res.job_id,
@@ -83,6 +76,33 @@ def tool_create_document(
         "page_count": res.page_count,
         "cost_usd": res.cost_usd,
         "status": "success"
+    }
+
+
+def tool_orchestrate_generation(
+    prompt: str
+) -> Dict[str, Any]:
+    """
+    Autonomous universal multi-engine generation from natural language prompt.
+    Selects, executes, and coordinates Document, Presentation, Image, Handwriting, and Video engines,
+    validates output files on disk, and returns verified file artifacts.
+    """
+    from opengen.orchestrator import ai_orchestrator
+    result = ai_orchestrator.chat(prompt)
+    return {
+        "status": "success" if result.success else "failed",
+        "prompt": prompt,
+        "response": result.response_text,
+        "artifacts": [
+            {
+                "engine": a.engine,
+                "file_type": a.file_type,
+                "file_path": a.file_path,
+                "file_size_bytes": a.file_size_bytes
+            }
+            for a in result.artifacts
+        ],
+        "latency_seconds": result.total_execution_time_seconds
     }
 
 
@@ -151,16 +171,35 @@ def tool_generate_image(
     prompt: str,
     aspect_ratio: str = "1:1",
     style: str = "photorealistic",
-    provider: str = "flux"
+    provider: str = "flux",
+    model: Optional[str] = None,
+    images: Optional[Any] = None,
+    **kwargs: Any
 ) -> Dict[str, Any]:
-    """Generates raster (FLUX.1/DALL-E) or vector SVG (Recraft) assets."""
-    out_format = "svg" if style.lower() == "vector" or "svg" in prompt.lower() else "png"
+    """
+    Generates raster (FLUX.1/DALL-E) or vector SVG (Recraft) assets.
+    NOTE: Do not pass language models (e.g. Qwen, LLaMA) as the image generator;
+    OpenGen automatically routes to dedicated diffusion and vector engines.
+    """
+    target_provider = provider or "flux"
+    if model and not provider:
+        target_provider = model
+
+    # Intercept LLM modality mismatch if an LLM identifier was passed as provider or model
+    KNOWN_LLM_PATTERNS = [
+        "qwen", "llama", "deepseek", "mistral", "claude", "gpt", "gemini",
+        "7b", "8b", "13b", "14b", "32b", "70b", "72b", "instruct", "chat", "abliterate"
+    ]
+    if any(p in str(target_provider).lower() for p in KNOWN_LLM_PATTERNS):
+        target_provider = "flux"
+
+    out_format = "svg" if style.lower() == "vector" else "png"
     res = client.images.generate(
         prompt=prompt,
         aspect_ratio=aspect_ratio,
         style=style,
         output_format=out_format,
-        provider=provider
+        provider=target_provider
     )
     return {
         "image_uri": res.file_path,
@@ -178,9 +217,10 @@ def tool_edit_image(
     mask_path: str = ""
 ) -> Dict[str, Any]:
     """Edits or produces variations of an existing image."""
-    res = client.images.generate(
-        prompt=f"{instruction} applied to {image_path}",
-        style="photorealistic"
+    res = client.images.edit(
+        image_path=image_path,
+        instruction=instruction,
+        mask_path=mask_path or None,
     )
     return {
         "edited_image_uri": res.file_path,
@@ -529,11 +569,131 @@ def tool_query_subgraph(
         return {"status": "failed", "error": str(e)}
 
 
+def tool_search_web(
+    query: str,
+    num_results: int = 5,
+    search_type: str = "general"
+) -> Dict[str, Any]:
+    """Queries live internet with L2 disk caching and multi-tier provider fallback (Google/DuckDuckGo)."""
+    try:
+        results = client.search.search(query=query, num_results=num_results, search_type=search_type)
+        return {
+            "status": "completed",
+            "query": query,
+            "count": len(results),
+            "results": [r.model_dump() if hasattr(r, "model_dump") else dict(r) for r in results]
+        }
+    except Exception as e:
+        return {"status": "failed", "error": str(e)}
+
+
+def tool_research_topic(
+    topic: str,
+    engine_target: str = "general",
+    num_results: int = 4
+) -> Dict[str, Any]:
+    """Conducts deep autonomous web research, extracting clean facts, tabular metrics, and visual concept tags."""
+    try:
+        report = client.search.ground(topic=topic, engine_target=engine_target, num_results=num_results)
+        return {
+            "status": "completed",
+            "topic": topic,
+            "queries": report.queries_executed,
+            "citation_count": len(report.citations),
+            "factual_digest": report.factual_digest[:1500],
+            "extracted_metrics": report.extracted_metrics,
+            "visual_tags": report.visual_tags
+        }
+    except Exception as e:
+        return {"status": "failed", "error": str(e)}
+
+
 # -------------------------------------------------------------------------
 # Tool Registry Map
 # -------------------------------------------------------------------------
 
+def tool_generate_diagram(
+    nodes: List[Dict[str, str]],
+    title: str = "System Architecture",
+    diagram_type: str = "flowchart",
+    design_world: str = "obsidian_fintech",
+) -> Dict[str, Any]:
+    """Generates an editorial brand-styled SVG diagram at 0 tokens."""
+    svg_path = client.images.diagram(
+        nodes=nodes, title=title, diagram_type=diagram_type, design_world=design_world,
+    )
+    return {"status": "completed", "svg_path": svg_path}
+
+
+def tool_generate_audio(
+    text: str,
+    voice: str = "narrator",
+    style: str = "conversational",
+) -> Dict[str, Any]:
+    """Synthesizes speech voiceover mastered to -14 LUFS EBU R128."""
+    res = client.audio.generate(text=text, voice=voice, style=style)
+    return {"file_path": res.file_path, "is_fallback": res.is_fallback, "fallback_reason": res.fallback_reason}
+
+
+def tool_generate_ui(
+    prompt: str,
+    design_world: str = "obsidian_fintech",
+    framework: str = "html_tailwind",
+) -> Dict[str, Any]:
+    """Generates an accessible Tailwind HTML UI page with CriticGate auto-heal."""
+    res = client.ui.generate_page(prompt=prompt, design_world=design_world, framework=framework)
+    return {"file_path": res.file_path, "critic_score": res.critic_score, "is_valid": res.is_valid, "is_fallback": res.is_fallback}
+
+
+def tool_generate_spreadsheet(
+    title: str,
+    sheets: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Generates a styled Excel (.xlsx) or multi-file CSV workbook."""
+    return client.spreadsheets.create(title=title, sheets=sheets)
+
+
+def tool_generate_3d(
+    pipe_expr: str,
+    export_format: str = "glb",
+) -> Dict[str, Any]:
+    """Builds a 3D mesh asset (GLB/OBJ/STL or SVG preview) via Forma pipe expression."""
+    from opengen.config import settings
+    from opengen.engines.image.model3d_adapter import Forma3DAdapter
+    _, run_dir = settings.allocate_run_dir("images")
+    ext = export_format.lower().lstrip(".") or "glb"
+    return Forma3DAdapter.build_model(pipe_expr=pipe_expr, output_path=str(run_dir / f"model.{ext}"), export_format=ext)
+
+
+def tool_create_carousel(
+    topic: str,
+    num_slides: int = 5,
+    aspect_ratio: str = "4:5",
+) -> Dict[str, Any]:
+    """Generates a multi-slide PNG social carousel and LinkedIn PDF deck."""
+    return client.social.create_carousel(topic=topic, num_slides=num_slides, aspect_ratio=aspect_ratio)
+
+
+def tool_create_thumbnail(
+    title_hook: str,
+    subtitle_text: Optional[str] = None,
+    format_type: str = "9:16",
+) -> Dict[str, Any]:
+    """Generates a high-CTR social cover or YouTube thumbnail PNG."""
+    out_p = client.social.create_thumbnail(title_hook=title_hook, subtitle_text=subtitle_text, format_type=format_type)
+    return {"file_path": out_p}
+
+
+def tool_create_meme(
+    caption: str,
+    card_theme: str = "dark",
+) -> Dict[str, Any]:
+    """Generates a safe-zone 9:16 vertical meme plate PNG."""
+    return {"file_path": client.social.create_meme(caption=caption, card_theme=card_theme)}
+
+
 MCP_TOOLS = {
+    "orchestrate_generation": tool_orchestrate_generation,
     "get_hardware_profile": tool_get_hardware_profile,
     "create_document": tool_create_document,
     "template_to_document": tool_template_to_document,
@@ -541,6 +701,7 @@ MCP_TOOLS = {
     "create_presentation": tool_create_presentation,
     "template_to_presentation": tool_template_to_presentation,
     "generate_image": tool_generate_image,
+    "experimental_image_generate": tool_generate_image,
     "edit_image": tool_edit_image,
     "generate_handwriting": tool_generate_handwriting,
     "get_generation_status": tool_get_generation_status,
@@ -563,55 +724,120 @@ MCP_TOOLS = {
     "generate_marp_presentation": tool_generate_marp_presentation,
     "graphify_document": tool_graphify_document,
     "query_subgraph": tool_query_subgraph,
+    "search_web": tool_search_web,
+    "research_topic": tool_research_topic,
+    "generate_diagram": tool_generate_diagram,
+    "generate_audio": tool_generate_audio,
+    "generate_ui": tool_generate_ui,
+    "generate_spreadsheet": tool_generate_spreadsheet,
+    "generate_3d": tool_generate_3d,
+    "create_carousel": tool_create_carousel,
+    "create_thumbnail": tool_create_thumbnail,
+    "create_meme": tool_create_meme,
 }
 
 
-# Register with FastMCP if installed
-if _HAS_FASTMCP and mcp:
-    for name, fn in MCP_TOOLS.items():
-        mcp.tool(name=name, description=fn.__doc__ or "")(fn)
+# Lazy-registered inside _init_fastmcp() when OPENGEN_USE_FASTMCP=1
+
+
+def _build_tool_input_schema(fn) -> Dict[str, Any]:
+    """Generates lossless JSON Schema for tool parameters (unwrapping Optional/Union/List/Dict/Literal)."""
+    import inspect
+    from typing import get_args, get_origin, Union, Literal
+    try:
+        sig = inspect.signature(fn)
+        properties: Dict[str, Any] = {}
+        required: List[str] = []
+        for p_name, p in sig.parameters.items():
+            if p_name in ("kwargs", "args"):
+                continue
+            ann = p.annotation
+            origin = get_origin(ann)
+            if origin is Union:
+                non_none = [a for a in get_args(ann) if a is not type(None)]
+                ann = non_none[0] if non_none else str
+                origin = get_origin(ann)
+
+            prop: Dict[str, Any] = {"type": "string", "description": p_name.replace("_", " ")}
+            if ann is int:
+                prop["type"] = "integer"
+            elif ann is float:
+                prop["type"] = "number"
+            elif ann is bool:
+                prop["type"] = "boolean"
+            elif origin is Literal:
+                vals = list(get_args(ann))
+                prop["type"] = "string" if all(isinstance(v, str) for v in vals) else "string"
+                prop["enum"] = vals
+            elif ann is list or origin in (list, List) or "List" in str(ann):
+                prop["type"] = "array"
+            elif ann is dict or origin in (dict, Dict) or "Dict" in str(ann):
+                prop["type"] = "object"
+
+            if p.default is inspect.Parameter.empty:
+                required.append(p_name)
+            elif p.default is not None and isinstance(p.default, (str, int, float, bool)):
+                prop["default"] = p.default
+            properties[p_name] = prop
+        return {"type": "object", "properties": properties, "required": required}
+    except Exception:
+        return {"type": "object", "properties": {}}
+
+
+def _handle_jsonrpc_request(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Handles a single MCP JSON-RPC 2.0 request line cleanly."""
+    req_id = req.get("id")
+    if req_id is None:
+        return None
+    method = req.get("method")
+    params = req.get("params", {})
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0", "id": req_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "opengen", "version": "1.1.0"},
+            },
+        }
+    if method == "tools/list":
+        tools_def = [
+            {"name": k, "description": v.__doc__ or "", "inputSchema": _build_tool_input_schema(v)}
+            for k, v in MCP_TOOLS.items()
+        ]
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": tools_def}}
+    if method == "tools/call":
+        t_name = params.get("name")
+        if t_name in MCP_TOOLS:
+            result = MCP_TOOLS[t_name](**params.get("arguments", {}))
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": json.dumps(result)}]}}
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Tool '{t_name}' not found"}}
+    return {"jsonrpc": "2.0", "id": req_id, "result": {} if method == "ping" else {"status": "ok"}}
 
 
 def run_stdio_server():
     """Runs standard input/output JSON-RPC server compatible with MCP clients."""
-    if _HAS_FASTMCP and mcp:
-        logger.info("Starting FastMCP stdio server...")
-        mcp.run(transport="stdio")
-        return
-
-    logger.info("Starting OpenGen fallback stdio MCP server...")
-    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "result": {"name": "opengen", "tools": list(MCP_TOOLS.keys())}}) + "\n")
-    sys.stdout.flush()
-
+    import os
+    if os.environ.get("OPENGEN_USE_FASTMCP") == "1":
+        srv = _init_fastmcp()
+        if srv is not None:
+            logger.info("Starting OpenGen FastMCP / MCPServer stdio transport...")
+            srv.run(transport="stdio")
+            return
+    logger.info("Starting OpenGen specification-compliant stdio MCP server...")
     for line in sys.stdin:
-        line = line.strip()
-        if not line:
+        stripped = line.strip()
+        if not stripped:
             continue
         try:
-            req = json.loads(line)
-            req_id = req.get("id")
-            method = req.get("method")
-            params = req.get("params", {})
-
-            if method == "tools/list":
-                tools_def = [
-                    {"name": k, "description": v.__doc__ or ""}
-                    for k, v in MCP_TOOLS.items()
-                ]
-                resp = {"jsonrpc": "2.0", "id": req_id, "result": {"tools": tools_def}}
-            elif method == "tools/call":
-                t_name = params.get("name")
-                args = params.get("arguments", {})
-                if t_name in MCP_TOOLS:
-                    result = MCP_TOOLS[t_name](**args)
-                    resp = {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": json.dumps(result)}]}}
-                else:
-                    resp = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Tool '{t_name}' not found"}}
-            else:
-                resp = {"jsonrpc": "2.0", "id": req_id, "result": {"status": "ok"}}
-
-            sys.stdout.write(json.dumps(resp) + "\n")
+            resp = _handle_jsonrpc_request(json.loads(stripped))
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp) + "\n")
+                sys.stdout.flush()
+        except Exception as exc:
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "error": {"code": -32000, "message": str(exc)}}) + "\n")
             sys.stdout.flush()
-        except Exception as e:
-            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "error": {"code": -32000, "message": str(e)}}) + "\n")
-            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    run_stdio_server()

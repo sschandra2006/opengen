@@ -33,20 +33,10 @@ class TableBuilder:
         cell._tc.get_or_add_tcPr().append(shading)
 
     @staticmethod
-    def set_table_borders(table, color="D3D3D3", sz="4", val="single"):
-        """Sets clean subtle borders across the entire table."""
-        tblPr = table._tbl.tblPr
-        borders = parse_xml(
-            f'<w:tblBorders {nsdecls("w")}>'
-            f'  <w:top w:val="{val}" w:sz="{sz}" w:space="0" w:color="{color}"/>'
-            f'  <w:bottom w:val="{val}" w:sz="{sz}" w:space="0" w:color="{color}"/>'
-            f'  <w:left w:val="none"/>'
-            f'  <w:right w:val="none"/>'
-            f'  <w:insideH w:val="{val}" w:sz="{sz}" w:space="0" w:color="{color}"/>'
-            f'  <w:insideV w:val="none"/>'
-            f'</w:tblBorders>'
-        )
-        tblPr.append(borders)
+    def set_table_borders(table, color="CBD5E1", sz="2", val="single"):
+        """Sets Swiss 0.25pt/0.5pt hairline borders across the table."""
+        from opengen.engines.document.hairline_grid import HairlineGridBuilder
+        HairlineGridBuilder.apply_docx_hairline_borders(table, border_color=color, sz=sz)
 
     @classmethod
     def apply_advanced_properties(cls, table, col_widths: Optional[List[float]] = None):

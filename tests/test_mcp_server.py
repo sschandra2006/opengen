@@ -106,3 +106,60 @@ def test_mcp_tool_compile_catalog_and_critic():
     assert critic_res["status"] == "completed"
     assert "report" in critic_res
     assert critic_res["report"]["passed"] is True
+
+
+def test_mcp_cli_stdio_handshake():
+    """Verify specification-compliant MCP JSON-RPC 2.0 handshake and tool discovery over CLI stdio."""
+    import subprocess
+    import json
+    import sys
+
+    p = subprocess.Popen(
+        [sys.executable, "-m", "opengen.cli.main", "mcp"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        # 1. Handshake initialize
+        init_req = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "test_client", "version": "1.0"}
+            }
+        }) + "\n"
+        p.stdin.write(init_req)
+        p.stdin.flush()
+        init_resp = json.loads(p.stdout.readline())
+        assert init_resp["id"] == 1
+        assert "capabilities" in init_resp["result"]
+
+        # 2. Notification initialized
+        notif = json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n"
+        p.stdin.write(notif)
+        p.stdin.flush()
+
+        # 3. Discover all tools
+        tools_req = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
+        p.stdin.write(tools_req)
+        p.stdin.flush()
+        tools_resp = json.loads(p.stdout.readline())
+        assert tools_resp["id"] == 2
+        tools = tools_resp["result"]["tools"]
+        assert len(tools) >= 30
+        names = {t["name"] for t in tools}
+        assert "generate_image" in names
+        assert "create_document" in names
+        assert "create_presentation" in names
+        assert "generate_handwriting" in names
+        assert "generate_motion_ad" in names
+        assert "search_web" in names
+    finally:
+        p.terminate()
+        p.wait()
+

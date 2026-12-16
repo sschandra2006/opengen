@@ -12,6 +12,7 @@ from opengen.graph.models import (
 from opengen.graph.storage import SQLiteGraphStore, graph_store
 from opengen.graph.builder import DocumentGraphifier
 from opengen.graph.pruner import SubgraphPruner, INTENT_TYPE_MAPPINGS
+from opengen.graph.codebase_graph import CodebaseGraphBuilder
 
 __all__ = [
     "EntityType",
@@ -23,4 +24,5 @@ __all__ = [
     "DocumentGraphifier",
     "SubgraphPruner",
     "INTENT_TYPE_MAPPINGS",
+    "CodebaseGraphBuilder",
 ]

@@ -36,9 +36,11 @@ class StyleRedliner:
 
     @classmethod
     def redline_text(cls, text: str, replacement: str = "") -> str:
-        """Removes or cleanses banned buzzwords and emojis from text."""
+        """Removes banned buzzwords, emojis, and statistical AI tells."""
+        from opengen.creative.humanizer import HumanizerFilter
         clean = SemanticSKUClassifier.EMOJI_PATTERN.sub("", text)
         clean = cls.BUZZWORD_PATTERN.sub(replacement, clean)
+        clean = HumanizerFilter.humanize_text(clean)
         return " ".join(clean.split())
 
 

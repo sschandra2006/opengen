@@ -1,0 +1,10 @@
+[package]
+name = "opengen-mcp"
+version = "1.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Sub-15ms startup Rust MCP stdio gateway for OpenGen with native fast-path tools and lazy Python worker bridge."
+
+[dependencies]
+opengen-core = { path = "../opengen-core" }
+serde_json = "1.0"

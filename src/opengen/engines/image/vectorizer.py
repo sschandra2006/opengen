@@ -27,6 +27,19 @@ class RasterVectorizer:
         Traces contours from the input image and generates an SVG document.
         Returns the SVG string and optionally writes it to output_svg_path.
         """
+        # Try unlimitedsvg if installed
+        try:
+            from opengen.hardware.capabilities import CapabilityMatrix
+            if CapabilityMatrix.snapshot().get("packages", {}).get("unlimitedsvg") and isinstance(image_input, (str, Path)):
+                import unlimitedsvg
+                svg_str = unlimitedsvg.convert(str(image_input)) if hasattr(unlimitedsvg, "convert") else ""
+                if "<svg" in svg_str:
+                    if output_svg_path:
+                        Path(output_svg_path).write_text(svg_str, encoding="utf-8")
+                    return svg_str
+        except Exception:
+            pass
+
         # Try vtracer if available
         try:
             import vtracer

@@ -4,7 +4,6 @@ Supports per-job CostTracker isolation so generations never bleed cost metrics a
 """
 from typing import Dict, Any
 from opengen.domain.provider import TokenCostReport
-from opengen.providers.registry import MODEL_REGISTRY
 
 
 class CostTracker:
@@ -39,7 +38,8 @@ class CostTracker:
         self.report.output_tokens += output_tokens
         self.report.cached_tokens += cached_tokens
 
-        # Lookup rates
+        # Lookup rates lazily to keep CostTracker import fast
+        from opengen.providers.registry import MODEL_REGISTRY
         cap = MODEL_REGISTRY.get(model_name)
         if cap:
             in_cost = (input_tokens / 1_000_000.0) * cap.input_cost_per_m

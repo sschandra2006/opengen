@@ -19,9 +19,10 @@ class BrandKitTokenResolver:
         p = brand.colorPalette
         t = brand.typography
         g = brand.geometry
+        safe_name = str(brand.brandName).replace("\\", "\\\\").replace('"', '\\"')
         return f"""
-        // OpenGen Brand Kit Tokens: {brand.brandName} ({brand.brandId})
-        #let brand-name = "{brand.brandName}"
+        // OpenGen Brand Kit Tokens: {safe_name} ({brand.brandId})
+        #let brand-name = "{safe_name}"
         #let brand-primary = rgb("{p.primary}")
         #let brand-secondary = rgb("{p.secondary}")
         #let brand-bg-dark = rgb("{p.backgroundDark}")

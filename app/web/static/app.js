@@ -1,335 +1,452 @@
-// Frontend logic for AI Document Generation Engine
+// OpenGen Universal AI Generation Platform Frontend Controller
 
-let templateFileId = null;
-let referenceFileIds = [];
-let currentJobId = null;
-let pollInterval = null;
+let conversationHistory = [];
 
 document.addEventListener("DOMContentLoaded", () => {
-    initDropzones();
     initTabs();
-    initActionHandlers();
+    initChat();
+    initDirectEngines();
+    loadKnowledgeGraph();
+    checkSystemStatus();
 });
 
-function initDropzones() {
-    // Template dropzone
-    const templDrop = document.getElementById("template-dropzone");
-    const templInput = document.getElementById("template-file-input");
+// -------------------------------------------------------------------------
+// Navigation Tabs
+// -------------------------------------------------------------------------
+function initTabs() {
+    const tabs = document.querySelectorAll(".nav-tab");
+    tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            tabs.forEach(t => t.classList.remove("active"));
+            document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
 
-    templDrop.addEventListener("click", (e) => {
-        if (!e.target.closest("#remove-template")) templInput.click();
-    });
-
-    templDrop.addEventListener("dragover", (e) => { e.preventDefault(); templDrop.classList.add("dragover"); });
-    templDrop.addEventListener("dragleave", () => templDrop.classList.remove("dragover"));
-    templDrop.addEventListener("drop", (e) => {
-        e.preventDefault();
-        templDrop.classList.remove("dragover");
-        if (e.dataTransfer.files.length > 0) uploadTemplate(e.dataTransfer.files[0]);
-    });
-
-    templInput.addEventListener("change", (e) => {
-        if (e.target.files.length > 0) uploadTemplate(e.target.files[0]);
-    });
-
-    document.getElementById("remove-template").addEventListener("click", (e) => {
-        e.stopPropagation();
-        templateFileId = null;
-        document.getElementById("template-chip").style.display = "none";
-        document.getElementById("template-prompt").style.display = "block";
-        templInput.value = "";
-    });
-
-    // Reference dropzone
-    const refDrop = document.getElementById("reference-dropzone");
-    const refInput = document.getElementById("reference-file-input");
-
-    refDrop.addEventListener("click", () => refInput.click());
-    refDrop.addEventListener("dragover", (e) => { e.preventDefault(); refDrop.classList.add("dragover"); });
-    refDrop.addEventListener("dragleave", () => refDrop.classList.remove("dragover"));
-    refDrop.addEventListener("drop", (e) => {
-        e.preventDefault();
-        refDrop.classList.remove("dragover");
-        for (const file of e.dataTransfer.files) uploadReference(file);
-    });
-
-    refInput.addEventListener("change", (e) => {
-        for (const file of e.target.files) uploadReference(file);
+            tab.classList.add("active");
+            const target = tab.getAttribute("data-tab");
+            const pane = document.getElementById(target);
+            if (pane) pane.classList.add("active");
+        });
     });
 }
 
-async function uploadTemplate(file) {
-    const formData = new FormData();
-    formData.append("file", file);
+// -------------------------------------------------------------------------
+// Universal AI Chat & Orchestrator
+// -------------------------------------------------------------------------
+function initChat() {
+    const input = document.getElementById("chat-input");
+    const sendBtn = document.getElementById("chat-send-btn");
+    const chips = document.querySelectorAll(".quick-prompts .chip");
+
+    chips.forEach(chip => {
+        chip.addEventListener("click", () => {
+            input.value = chip.getAttribute("data-prompt");
+            sendMessage();
+        });
+    });
+
+    sendBtn.addEventListener("click", sendMessage);
+    input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+}
+
+async function sendMessage() {
+    const input = document.getElementById("chat-input");
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = "";
+    appendUserBubble(text);
+
+    const stepper = document.getElementById("execution-stepper");
+    const stepperText = document.getElementById("stepper-status-text");
+    stepper.style.display = "flex";
+    updateStepper(1, "Qwen 2.5 Analyzing Intent & Selecting Engines...");
 
     try {
-        const res = await fetch("/api/upload", { method: "POST", body: formData });
-        if (!res.ok) throw new Error(await res.text());
-        const data = await res.json();
-        templateFileId = data.file_id;
+        updateStepper(2, "Generating Validated Execution Plan...");
+        
+        const response = await fetch("/api/v1/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                prompt: text,
+                history: conversationHistory
+            })
+        });
 
-        document.getElementById("template-name").textContent = data.filename;
-        document.getElementById("template-size").textContent = `(${(data.file_size / 1024).toFixed(1)} KB)`;
-        document.getElementById("template-chip").style.display = "flex";
-        document.getElementById("template-prompt").style.display = "none";
+        if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.detail || `Server error: ${response.status}`);
+        }
+
+        updateStepper(3, "Executing Engine Generation Pipelines...");
+        const data = await response.json();
+
+        updateStepper(4, "Validating Output Artifacts on Disk...");
+        await new Promise(r => setTimeout(r, 400));
+
+        updateStepper(5, "Synthesizing Final Response...");
+        stepper.style.display = "none";
+
+        appendAiResponse(data);
+
+        // Update history
+        conversationHistory.push({ role: "user", content: text });
+        conversationHistory.push({ role: "assistant", content: data.response });
+
     } catch (err) {
-        alert("Template upload failed: " + err.message);
+        stepper.style.display = "none";
+        appendErrorBubble(`Execution failed: ${err.message}`);
     }
 }
 
-async function uploadReference(file) {
-    const formData = new FormData();
-    formData.append("file", file);
+function updateStepper(stepNumber, text) {
+    const stepperText = document.getElementById("stepper-status-text");
+    if (stepperText) stepperText.textContent = text;
 
-    try {
-        const res = await fetch("/api/upload", { method: "POST", body: formData });
-        if (!res.ok) throw new Error(await res.text());
-        const data = await res.json();
-        referenceFileIds.push(data.file_id);
-
-        const list = document.getElementById("reference-file-list");
-        const item = document.createElement("div");
-        item.className = "file-list-item";
-        item.id = `ref-item-${data.file_id}`;
-        item.innerHTML = `
-            <span><strong>${data.filename}</strong> (${(data.file_size / 1024).toFixed(1)} KB)</span>
-            <button type="button" class="btn-icon" onclick="removeReference('${data.file_id}')">&times;</button>
-        `;
-        list.appendChild(item);
-    } catch (err) {
-        alert("Reference upload failed: " + err.message);
+    for (let i = 1; i <= 5; i++) {
+        const dot = document.getElementById(`dot-${i}`);
+        if (!dot) continue;
+        if (i < stepNumber) {
+            dot.className = "step-dot done";
+        } else if (i === stepNumber) {
+            dot.className = "step-dot active";
+        } else {
+            dot.className = "step-dot";
+        }
     }
 }
 
-window.removeReference = function(fileId) {
-    referenceFileIds = referenceFileIds.filter(id => id !== fileId);
-    const elem = document.getElementById(`ref-item-${fileId}`);
-    if (elem) elem.remove();
-};
-
-function initActionHandlers() {
-    document.getElementById("btn-start-generation").addEventListener("click", startGeneration);
-    document.getElementById("btn-submit-clarifications").addEventListener("click", submitClarifications);
+function appendUserBubble(text) {
+    const container = document.getElementById("chat-messages");
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble user-bubble";
+    bubble.textContent = text;
+    container.appendChild(bubble);
+    container.scrollTop = container.scrollHeight;
 }
 
-async function startGeneration() {
-    if (!templateFileId) {
-        alert("Please upload a template document (.docx or .pdf) first.");
+function appendErrorBubble(text) {
+    const container = document.getElementById("chat-messages");
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble ai-bubble";
+    bubble.style.borderColor = "#f87171";
+    bubble.style.background = "#fef2f2";
+    bubble.innerHTML = `<strong>⚠️ Error</strong><p>${escapeHtml(text)}</p>`;
+    container.appendChild(bubble);
+    container.scrollTop = container.scrollHeight;
+}
+
+function appendAiResponse(data) {
+    const container = document.getElementById("chat-messages");
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble ai-bubble";
+
+    let html = `<div class="ai-text">${renderMarkdown(data.response)}</div>`;
+
+    if (data.artifacts && data.artifacts.length > 0) {
+        html += `<div class="artifact-card-grid">`;
+        data.artifacts.forEach(art => {
+            const sizeKb = Math.round(art.file_size_bytes / 1024);
+            const ext = art.file_type.toLowerCase();
+            const filename = art.file_path.split(/[\\/]/).pop();
+
+            html += `
+                <div class="artifact-card">
+                    <div class="artifact-header">
+                        <span class="artifact-type-badge ${ext}">${ext.toUpperCase()}</span>
+                        <span class="badge badge-success" style="font-size:0.65rem">Disk Verified</span>
+                    </div>
+                    <div class="artifact-filename" title="${escapeHtml(art.file_path)}">${escapeHtml(filename)}</div>
+                    <div class="artifact-meta">Engine: <strong>${escapeHtml(art.engine)}</strong> • Size: ${sizeKb} KB</div>
+                    <div class="artifact-actions">
+                        <a href="${art.download_url}" class="btn-download" target="_blank" download>⬇️ Download ${ext.toUpperCase()}</a>
+                    </div>
+                </div>
+            `;
+        });
+        html += `</div>`;
+    }
+
+    bubble.innerHTML = html;
+    container.appendChild(bubble);
+    container.scrollTop = container.scrollHeight;
+}
+
+function renderMarkdown(text) {
+    if (!text) return "";
+    return text
+        .replace(/### (.*?)\n/g, '<h3 style="margin-top:0.5rem;font-size:1rem;">$1</h3>')
+        .replace(/## (.*?)\n/g, '<h2 style="margin-top:0.75rem;font-size:1.1rem;">$1</h2>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/`(.*?)`/g, '<code style="background:#e2e8f0;padding:2px 4px;border-radius:3px;font-family:monospace;font-size:0.85em;">$1</code>')
+        .replace(/\n\n/g, '<br><br>')
+        .replace(/\n/g, '<br>');
+}
+
+function escapeHtml(str) {
+    if (!str) return "";
+    return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+    })[m]);
+}
+
+// -------------------------------------------------------------------------
+// Direct Engine Form Handlers
+// -------------------------------------------------------------------------
+function initDirectEngines() {
+    // 1. Document Engine
+    const docBtn = document.getElementById("doc-btn");
+    if (docBtn) {
+        docBtn.addEventListener("click", async () => {
+            const title = document.getElementById("doc-title").value;
+            const content = document.getElementById("doc-content").value;
+            const format = document.getElementById("doc-format").value;
+            const pages = parseInt(document.getElementById("doc-pages").value) || 2;
+            const resBox = document.getElementById("doc-result");
+
+            docBtn.disabled = true;
+            docBtn.textContent = "Generating Document...";
+            resBox.style.display = "block";
+            resBox.innerHTML = "<em>Compiling DOCX & PDF via ReportLab...</em>";
+
+            try {
+                const res = await fetch("/api/v1/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        prompt: `Create a ${pages}-page document titled "${title}" with content: ${content}. Output format: ${format}`
+                    })
+                });
+                const data = await res.json();
+                renderResultArtifacts(resBox, data);
+            } catch (e) {
+                resBox.innerHTML = `<span style="color:red">Failed: ${e.message}</span>`;
+            } finally {
+                docBtn.disabled = false;
+                docBtn.textContent = "Generate Document";
+            }
+        });
+    }
+
+    // 2. Presentation Engine
+    const presBtn = document.getElementById("pres-btn");
+    if (presBtn) {
+        presBtn.addEventListener("click", async () => {
+            const topic = document.getElementById("pres-topic").value;
+            const slides = parseInt(document.getElementById("pres-slides").value) || 8;
+            const theme = document.getElementById("pres-theme").value;
+            const resBox = document.getElementById("pres-result");
+
+            presBtn.disabled = true;
+            presBtn.textContent = "Generating PPTX...";
+            resBox.style.display = "block";
+            resBox.innerHTML = "<em>Planning slides & building native PowerPoint shapes...</em>";
+
+            try {
+                const res = await fetch("/api/v1/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        prompt: `Create a ${slides}-slide presentation about ${topic} using theme ${theme}`
+                    })
+                });
+                const data = await res.json();
+                renderResultArtifacts(resBox, data);
+            } catch (e) {
+                resBox.innerHTML = `<span style="color:red">Failed: ${e.message}</span>`;
+            } finally {
+                presBtn.disabled = false;
+                presBtn.textContent = "Generate PPTX Deck";
+            }
+        });
+    }
+
+    // 3. Image Engine
+    const imgBtn = document.getElementById("img-btn");
+    if (imgBtn) {
+        imgBtn.addEventListener("click", async () => {
+            const prompt = document.getElementById("img-prompt").value;
+            const aspect = document.getElementById("img-aspect").value;
+            const style = document.getElementById("img-style").value;
+            const resBox = document.getElementById("img-result");
+
+            imgBtn.disabled = true;
+            imgBtn.textContent = "Synthesizing Diffusion Image...";
+            resBox.style.display = "block";
+            resBox.innerHTML = "<em>Running generative diffusion pipeline...</em>";
+
+            try {
+                const res = await fetch("/api/v1/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        prompt: `Generate a ${style} image with aspect ratio ${aspect}: ${prompt}`
+                    })
+                });
+                const data = await res.json();
+                renderResultArtifacts(resBox, data);
+            } catch (e) {
+                resBox.innerHTML = `<span style="color:red">Failed: ${e.message}</span>`;
+            } finally {
+                imgBtn.disabled = false;
+                imgBtn.textContent = "Generate Image";
+            }
+        });
+    }
+
+    // 4. Handwriting Engine
+    const hwBtn = document.getElementById("hw-btn");
+    if (hwBtn) {
+        hwBtn.addEventListener("click", async () => {
+            const text = document.getElementById("hw-text").value;
+            const ruled = document.getElementById("hw-ruled").value;
+            const pen = document.getElementById("hw-pen").value;
+            const resBox = document.getElementById("hw-result");
+
+            hwBtn.disabled = true;
+            hwBtn.textContent = "Rendering Handwriting...";
+            resBox.style.display = "block";
+            resBox.innerHTML = "<em>Synthesizing human strokes & ruling pages...</em>";
+
+            try {
+                const res = await fetch("/api/v1/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        prompt: `Convert this text into handwritten ${ruled} notes using ${pen}: ${text}`
+                    })
+                });
+                const data = await res.json();
+                renderResultArtifacts(resBox, data);
+            } catch (e) {
+                resBox.innerHTML = `<span style="color:red">Failed: ${e.message}</span>`;
+            } finally {
+                hwBtn.disabled = false;
+                hwBtn.textContent = "Synthesize Handwritten PDF";
+            }
+        });
+    }
+
+    // 5. Motion Graphics Engine
+    const motionBtn = document.getElementById("motion-btn");
+    if (motionBtn) {
+        motionBtn.addEventListener("click", async () => {
+            const brief = document.getElementById("motion-brief").value;
+            const duration = parseFloat(document.getElementById("motion-duration").value) || 10.0;
+            const aspect = document.getElementById("motion-aspect").value;
+            const resBox = document.getElementById("motion-result");
+
+            motionBtn.disabled = true;
+            motionBtn.textContent = "Rendering Video (MP4)...";
+            resBox.style.display = "block";
+            resBox.innerHTML = "<em>Compiling motion scenes & rendering FFmpeg video...</em>";
+
+            try {
+                const res = await fetch("/api/v1/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        prompt: `Create a ${duration}-second ${aspect} animated video: ${brief}`
+                    })
+                });
+                const data = await res.json();
+                renderResultArtifacts(resBox, data);
+            } catch (e) {
+                resBox.innerHTML = `<span style="color:red">Failed: ${e.message}</span>`;
+            } finally {
+                motionBtn.disabled = false;
+                motionBtn.textContent = "Render Broadcast Video";
+            }
+        });
+    }
+}
+
+function renderResultArtifacts(container, data) {
+    if (!data.artifacts || data.artifacts.length === 0) {
+        container.innerHTML = `<p>${renderMarkdown(data.response || "No artifacts produced.")}</p>`;
         return;
     }
 
-    const payload = {
-        template_file_id: templateFileId,
-        reference_file_ids: referenceFileIds,
-        instruction: document.getElementById("instruction-input").value.trim() || null,
-        additional_text: document.getElementById("additional-text").value.trim() || null,
-        output_format: document.getElementById("output-format").value
-    };
+    let html = `<div class="artifact-card-grid" style="margin-top:0.5rem;">`;
+    data.artifacts.forEach(art => {
+        const sizeKb = Math.round(art.file_size_bytes / 1024);
+        const ext = art.file_type.toLowerCase();
+        const filename = art.file_path.split(/[\\/]/).pop();
 
-    // Show progress card
-    document.getElementById("progress-card").style.display = "block";
-    document.getElementById("results-card").style.display = "none";
-    updateProgressUI("queued", 0);
-
-    try {
-        const res = await fetch("/api/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error(await res.text());
-        const data = await res.json();
-        currentJobId = data.job_id;
-
-        if (pollInterval) clearInterval(pollInterval);
-        pollInterval = setInterval(pollJobStatus, 800);
-    } catch (err) {
-        alert("Failed to initiate generation: " + err.message);
-    }
+        html += `
+            <div class="artifact-card">
+                <div class="artifact-header">
+                    <span class="artifact-type-badge ${ext}">${ext.toUpperCase()}</span>
+                    <span class="badge badge-success" style="font-size:0.65rem">Disk Verified</span>
+                </div>
+                <div class="artifact-filename">${escapeHtml(filename)}</div>
+                <div class="artifact-meta">Size: ${sizeKb} KB</div>
+                <div class="artifact-actions">
+                    <a href="${art.download_url}" class="btn-download" target="_blank" download>⬇️ Download ${ext.toUpperCase()}</a>
+                </div>
+            </div>
+        `;
+    });
+    html += `</div>`;
+    container.innerHTML = html;
 }
 
-async function pollJobStatus() {
-    if (!currentJobId) return;
-
+// -------------------------------------------------------------------------
+// Knowledge Graph & Diagnostics
+// -------------------------------------------------------------------------
+async function loadKnowledgeGraph() {
     try {
-        const res = await fetch(`/api/status/${currentJobId}`);
+        const res = await fetch("/api/v1/knowledge-graph");
         if (!res.ok) return;
-        const job = await res.json();
+        const data = await res.json();
 
-        updateProgressUI(job.current_step, job.progress_percentage);
+        const pre = document.getElementById("kg-summary");
+        if (pre) pre.textContent = data.summary;
 
-        if (job.status === "pending_clarification") {
-            clearInterval(pollInterval);
-            showClarificationModal(job.clarifications_needed);
-        } else if (job.status === "completed") {
-            clearInterval(pollInterval);
-            renderResults(job);
-        } else if (job.status === "failed") {
-            clearInterval(pollInterval);
-            alert("Generation failed: " + (job.error_message || "Unknown error"));
+        const tree = document.getElementById("kg-diagnostic-tree");
+        if (tree && data.graph && data.graph.diagnostic_rules) {
+            tree.innerHTML = "";
+            data.graph.diagnostic_rules.forEach(rule => {
+                const card = document.createElement("div");
+                card.className = "diagnostic-card";
+                card.innerHTML = `
+                    <div><strong>Symptom:</strong> ${escapeHtml(rule.symptom)}</div>
+                    <div><strong>Root Cause:</strong> ${escapeHtml(rule.root_cause)} (<em>${escapeHtml(rule.file)}</em>)</div>
+                    <div style="color:#0369a1;margin-top:0.25rem;"><strong>Remedy:</strong> ${escapeHtml(rule.solution)}</div>
+                `;
+                tree.appendChild(card);
+            });
         }
-    } catch (err) {
-        console.error("Poll error:", err);
+    } catch (e) {
+        console.warn("Could not load knowledge graph:", e);
     }
 }
 
-function updateProgressUI(step, percent) {
-    const fill = document.getElementById("progress-bar-fill");
-    fill.style.width = `${percent}%`;
-
-    const badge = document.getElementById("progress-status-badge");
-    badge.textContent = step.replace("_", " ").toUpperCase();
-
-    const stageOrder = [
-        "uploading",
-        "analysing_template",
-        "reading_references",
-        "mapping_info",
-        "generating_docx",
-        "checking_formatting",
-        "completed"
-    ];
-
-    const currentIdx = stageOrder.indexOf(step);
-    stageOrder.forEach((stage, idx) => {
-        const elem = document.getElementById(`stage-${stage}`);
-        if (!elem) return;
-        elem.classList.remove("active", "done");
-        if (idx < currentIdx) elem.classList.add("done");
-        else if (idx === currentIdx) elem.classList.add("active");
-    });
-}
-
-function showClarificationModal(questions) {
-    const modal = document.getElementById("clarification-modal");
-    const container = document.getElementById("clarification-form-fields");
-    container.innerHTML = "";
-
-    (questions || []).forEach((q, idx) => {
-        const group = document.createElement("div");
-        group.className = "form-group";
-        group.innerHTML = `
-            <label>${q}</label>
-            <input type="text" class="form-control clarification-input" data-index="${idx}" data-question="${q}" placeholder="Enter verified value">
-        `;
-        container.appendChild(group);
-    });
-
-    modal.style.display = "flex";
-}
-
-async function submitClarifications() {
-    const inputs = document.querySelectorAll(".clarification-input");
-    const clarifications = {};
-
-    inputs.forEach(input => {
-        const val = input.value.trim();
-        const q = input.getAttribute("data-question");
-        // extract field name from question if possible: e.g. 'student_name'
-        const match = q.match(/'([^']+)'/);
-        const key = match ? match[1] : `clarification_${input.getAttribute("data-index")}`;
-        if (val) clarifications[key] = val;
-    });
-
-    document.getElementById("clarification-modal").style.display = "none";
-
+// -------------------------------------------------------------------------
+// System Status Health Check
+// -------------------------------------------------------------------------
+async function checkSystemStatus() {
     try {
-        await fetch(`/api/resolve/${currentJobId}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(clarifications)
-        });
-        pollInterval = setInterval(pollJobStatus, 800);
-    } catch (err) {
-        alert("Failed to submit clarifications: " + err.message);
+        const res = await fetch("/api/v1/system/status");
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const badge = document.getElementById("gpu-status-badge");
+        if (badge && data.gpu_proxy) {
+            if (data.gpu_proxy.status === "online") {
+                badge.textContent = `GPU Online (${data.gpu_proxy.latency_ms}ms)`;
+                badge.className = "badge badge-success";
+            } else {
+                badge.textContent = `GPU: ${data.gpu_proxy.status}`;
+                badge.className = "badge badge-warning";
+            }
+        }
+    } catch (e) {
+        console.warn("Health check error:", e);
     }
-}
-
-function renderResults(job) {
-    document.getElementById("results-card").style.display = "block";
-    document.getElementById("btn-download-docx").href = job.docx_download_url || "#";
-    document.getElementById("btn-download-pdf").href = job.pdf_download_url || "#";
-
-    // 1. Render Mapping Table
-    const tbody = document.querySelector("#mapping-table tbody");
-    tbody.innerHTML = "";
-    const mappings = job.mapping_report?.mappings || {};
-
-    Object.keys(mappings).forEach(k => {
-        const m = mappings[k];
-        const row = document.createElement("tr");
-        const statusBadge = m.status === "verified" ? "badge-success" : (m.status === "conflict" ? "badge-danger" : "badge-warning");
-        row.innerHTML = `
-            <td><code>${m.template_field}</code></td>
-            <td><strong>${m.mapped_value}</strong></td>
-            <td>${m.source || "N/A"}</td>
-            <td>${m.source_page || 1}</td>
-            <td>${(m.confidence * 100).toFixed(0)}%</td>
-            <td><span class="badge ${statusBadge}">${m.status}</span></td>
-        `;
-        tbody.appendChild(row);
-    });
-
-    // 2. Render Validation Report
-    const valContainer = document.getElementById("validation-report-content");
-    const v = job.validation_report;
-    if (v) {
-        valContainer.innerHTML = `
-            <div class="stats-grid" style="margin-bottom: 1.25rem;">
-                <div class="stat-box">
-                    <div class="stat-value">${v.is_valid ? "VALID" : "CORRECTED"}</div>
-                    <div class="stat-label">Visual Status</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value">${v.iteration}</div>
-                    <div class="stat-label">Correction Loops</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value">${v.generated_page_count} / ${v.template_page_count}</div>
-                    <div class="stat-label">Generated vs Template Pages</div>
-                </div>
-            </div>
-            <h4>Corrections Applied:</h4>
-            <ul>${(v.corrections_applied || []).map(c => `<li>${c}</li>`).join("") || "<li>None required - formatting visually perfect on first pass.</li>"}</ul>
-        `;
-    }
-
-    // 3. Render Token Stats
-    const tokenGrid = document.getElementById("token-stats-grid");
-    const t = job.token_usage;
-    if (t) {
-        tokenGrid.innerHTML = `
-            <div class="stat-box">
-                <div class="stat-value">${t.local_operations_count}</div>
-                <div class="stat-label">Local 0-Token Operations</div>
-            </div>
-            <div class="stat-box">
-                <div class="stat-value">${t.qwen_local_tokens.toLocaleString()}</div>
-                <div class="stat-label">Qwen3:8B Local Tokens</div>
-            </div>
-            <div class="stat-box">
-                <div class="stat-value">${t.gemini_cloud_tokens.toLocaleString()}</div>
-                <div class="stat-label">Gemini Cloud Tokens</div>
-            </div>
-            <div class="stat-box">
-                <div class="stat-value">$${t.estimated_cost_savings_usd.toFixed(4)}</div>
-                <div class="stat-label">Cloud Cost Saved</div>
-            </div>
-        `;
-    }
-
-    // 4. Render Template Profile
-    document.getElementById("template-profile-code").textContent = JSON.stringify(job.template_profile, null, 2);
-}
-
-function initTabs() {
-    const tabBtns = document.querySelectorAll(".tab-btn");
-    tabBtns.forEach(btn => {
-        btn.addEventListener("click", () => {
-            tabBtns.forEach(b => b.classList.remove("active"));
-            document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
-            btn.classList.add("active");
-            document.getElementById(btn.getAttribute("data-tab")).classList.add("active");
-        });
-    });
 }

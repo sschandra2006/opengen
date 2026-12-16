@@ -16,6 +16,7 @@ from opengen.hardware.token_budgeter import TokenBudgeter
 from opengen.hardware.diffusion_governor import DiffusionGovernor
 from opengen.hardware.video_governor import VideoGovernor
 from opengen.hardware.memory_guard import MemoryGuard
+from opengen.hardware.capabilities import CapabilityMatrix
 
 logger = logging.getLogger(__name__)
 
@@ -105,9 +106,13 @@ class AdaptiveGovernor:
 
     def get_document_plan(self) -> Dict[str, Any]:
         """Returns document chunk size and preferred reference extractor."""
+        caps = self.get_capabilities()
+        extractor = self.policy.preferred_doc_extractor
+        if self.policy.tier in [HardwareTier.TIER_0_POTATO, HardwareTier.TIER_1_BUDGET] and caps.get("packages", {}).get("ocria"):
+            extractor = "ocria_nano"
         return {
             "chunk_size": self.policy.doc_chunk_size,
-            "preferred_extractor": self.policy.preferred_doc_extractor,
+            "preferred_extractor": extractor,
             "use_lightweight_parser": self.policy.tier in [HardwareTier.TIER_0_POTATO, HardwareTier.TIER_1_BUDGET]
         }
 
@@ -121,6 +126,10 @@ class AdaptiveGovernor:
     def guard(self, operation_name: str = "generative_task") -> MemoryGuard:
         """Creates a MemoryGuard context manager for the current hardware tier."""
         return MemoryGuard(operation_name=operation_name)
+
+    def get_capabilities(self, refresh: bool = False) -> Dict[str, Any]:
+        """Returns live software, binary, Ollama, and NVENC capability snapshot."""
+        return CapabilityMatrix.refresh() if refresh else CapabilityMatrix.snapshot()
 
 
 # Global singleton instance

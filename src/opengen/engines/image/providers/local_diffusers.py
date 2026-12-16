@@ -10,6 +10,7 @@ from opengen.config import settings
 from opengen.domain.image import ImageRequest
 from opengen.engines.image.providers.base import AbstractImageProvider
 from opengen.domain.errors import ProviderError
+from opengen.hardware.governor import hardware_governor
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +46,13 @@ class LocalDiffusersAdapter(AbstractImageProvider):
                 )
                 self._pipe.to(device)
                 if device == "cuda":
-                    # Enable memory-efficient attention if available
+                    _, _, _, diff_cfg = hardware_governor.get_image_plan()
                     try:
                         self._pipe.enable_attention_slicing()
+                        if diff_cfg.get("enable_vae_tiling") and hasattr(self._pipe, "enable_vae_tiling"):
+                            self._pipe.enable_vae_tiling()
+                        if diff_cfg.get("enable_cpu_offload") and hasattr(self._pipe, "enable_model_cpu_offload"):
+                            self._pipe.enable_model_cpu_offload()
                     except Exception:
                         pass
                 logger.info("Local diffusion pipeline loaded successfully.")
@@ -65,8 +70,10 @@ class LocalDiffusersAdapter(AbstractImageProvider):
             return False
 
     def generate(self, request: ImageRequest) -> Tuple[bytes, str, float]:
+        from opengen.hardware.governor import hardware_governor
         pipe = self._load_pipeline()
-        w, h = DIMENSION_MAP.get(request.aspect_ratio, (512, 512))
+        raw_w, raw_h = DIMENSION_MAP.get(request.aspect_ratio, (512, 512))
+        w, h, _, _ = hardware_governor.get_image_plan(raw_w, raw_h)
 
         logger.info(f"Generating local image with prompt: {request.prompt[:80]}... ({w}x{h})")
         # For turbo models, 1-4 steps is optimal; for standard, 20-30 steps

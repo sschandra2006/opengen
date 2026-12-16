@@ -18,18 +18,26 @@ class RecraftVectorAdapter(AbstractImageProvider):
     def __init__(self, api_key: str = None):
         self.api_key = api_key or settings.RECRAFT_API_KEY
         self.endpoint = "https://external.api.recraft.ai/v1/images/generations"
+        self.last_is_fallback = False
 
     def generate(self, request: ImageRequest) -> Tuple[bytes, str, float]:
+        self.last_is_fallback = False
         if not self.api_key:
-            # Fallback mock SVG for development testing if no paid Recraft key is configured
-            mock_svg = (
-                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">'
-                f'<rect width="500" height="500" rx="40" fill="#2563EB"/>'
-                f'<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" '
-                f'fill="#FFFFFF" font-size="24" font-family="sans-serif">{request.prompt[:30]}</text>'
-                f'</svg>'
-            ).encode("utf-8")
-            return mock_svg, "image/svg+xml", 0.0
+            # Structured DiagramEngine SVG fallback rather than a static solid blue rectangle
+            from opengen.engines.image.diagram_engine import DiagramEngine
+            self.last_is_fallback = True
+            words = [w for w in request.prompt.strip().split() if w][:6]
+            label = " ".join(words) or "Vector Concept"
+            svg = DiagramEngine.render_svg(
+                nodes=[
+                    {"id": "src", "label": label[:26], "connect_to": ["core"]},
+                    {"id": "core", "label": f"{request.style.title()} Layout", "connect_to": ["out"]},
+                    {"id": "out", "label": f"SVG {request.aspect_ratio}"},
+                ],
+                diagram_type="flowchart",
+                title=label[:36],
+            )
+            return svg.encode("utf-8"), "image/svg+xml", 0.0
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",

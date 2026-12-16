@@ -10,7 +10,8 @@ PEN_PALETTES = {
     "ballpoint_black": (26, 30, 36),    # Deep dark slate black
     "gel_pen_black": (10, 14, 23),      # Crisp saturated gel black
     "fountain_pen": (26, 54, 93),       # Deep capillary ink blue #1A365D
-    "pencil": (58, 58, 58)              # Graphite grey #3A3A3A
+    "pencil": (58, 58, 58),             # Graphite grey #3A3A3A
+    "archival_025mm": (15, 23, 42)      # Ultra-fine technical drafting ink (0.25mm)
 }
 
 
@@ -32,7 +33,13 @@ class PenPhysicsSimulator:
         """
         import numpy as np
 
-        if pen_type == "fountain_pen":
+        if pen_type == "archival_025mm":
+            # Hairline 0.25mm archival pen physics: w(v) = w0 * (1 + v / v0)^(-alpha)
+            w0, v0, alpha = 0.85, 1.2, 0.45
+            effective_v = max(0.1, velocity / (1.0 + 2.0 * abs(curvature)))
+            thickness = w0 * ((1.0 + effective_v / v0) ** (-alpha))
+            return round(max(0.25, thickness), 2)
+        elif pen_type == "fountain_pen":
             w_min, w_max, k = 1.0, 4.2, 0.9
         elif pen_type == "gel_pen_black":
             w_min, w_max, k = 1.6, 3.0, 0.5

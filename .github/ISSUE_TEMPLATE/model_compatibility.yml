@@ -1,0 +1,30 @@
+name: Model / Device Compatibility Report
+description: Report schema drift, token bloat, or routing issues on a local or cloud LLM
+title: "[Model-Compat]: "
+labels: ["model-parity"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model Identifier
+      placeholder: "e.g. ollama/qwen3:4b, ollama/llama3.2:1b, deepseek/deepseek-chat"
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Hardware Tier
+      options:
+        - tier_0_potato
+        - tier_1_budget
+        - tier_2_pro
+        - tier_3_studio
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Failure / Slop / Token Details
+      description: Include schema validation errors, SkillOpt eval output, or capability snapshot.
+    validations:
+      required: true

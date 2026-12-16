@@ -12,6 +12,7 @@ import re
 from opengen.engines.document.sku_classifier import SemanticSKUClassifier, StyleRedliner
 from opengen.engines.motion.ad_critic import AdCriticAgent
 from opengen.creative.quality_gauntlet import QualityGauntlet
+from opengen.creative.humanizer import HumanizerFilter
 
 
 class CreativeCriticGate:
@@ -31,11 +32,14 @@ class CreativeCriticGate:
             sample = "".join(emojis_found[:5])
             violations.append(f"EMOJI_ANTI_PATTERN: Document contains system emojis ({sample}). Banned under corporate Swiss design rules.")
 
-        # 2. Banned Corporate Buzzword check (Anti-Slop Redlining)
+        # 2. Banned Corporate Buzzword & Humanizer check (Anti-Slop Redlining)
         buzzwords = StyleRedliner.audit_text(raw_text)
         if buzzwords:
             sample_bw = ", ".join(list(set(buzzwords))[:4])
             violations.append(f"BUZZWORD_ANTI_PATTERN: Document contains statistical AI buzzwords ({sample_bw}). Banned under corporate Swiss editorial rules.")
+        hum_audit = HumanizerFilter.audit_prose(raw_text)
+        if not hum_audit["passed"]:
+            violations.extend(hum_audit["violations"])
 
         # 3. Check for catalog without hero hierarchy
         products = doc_data.get("products", [])
@@ -284,7 +288,8 @@ class CreativeCriticGate:
         if imgs_no_alt:
             violations.append("ACCESSIBILITY_DEFICIT: <img> element missing required 'alt' attribute.")
 
-        # 6. Check Design System Token Binding
+        # 6. Check Design System Token Binding + Unslop Rules
+        violations.extend(HumanizerFilter.audit_ui_slop(raw_code))
         if len(raw_code.split()) > 20:
             has_tokens = any(k in raw_code for k in ["class=", "className=", "var(--", "bg-", "text-", "rounded-", "p-", "grid", "flex"])
             if not has_tokens:

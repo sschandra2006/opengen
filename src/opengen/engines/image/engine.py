@@ -22,6 +22,8 @@ from opengen.engines.image.providers.together_flux import TogetherFluxAdapter
 from opengen.engines.image.providers.openai_dalle import OpenAIDalleAdapter
 from opengen.engines.image.providers.recraft_vector import RecraftVectorAdapter
 from opengen.engines.image.providers.local_diffusers import LocalDiffusersAdapter
+from opengen.engines.image.providers.local_comfy import LocalComfyUIAdapter
+from opengen.engines.image.providers.public_ai import PublicAIDiffusionAdapter
 from opengen.hardware.governor import hardware_governor
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,8 @@ class ImageEngine:
         self.dalle_adapter = OpenAIDalleAdapter()
         self.recraft_adapter = RecraftVectorAdapter()
         self.local_diffusers = LocalDiffusersAdapter()
+        self.local_comfy = LocalComfyUIAdapter()
+        self.public_ai = PublicAIDiffusionAdapter()
 
     def generate_image(self, request: ImageRequest, output_dir: Optional[Path] = None) -> ImageResponse:
         # 0. Prompt policy & moderation pre-check
@@ -43,8 +47,8 @@ class ImageEngine:
         if len(request.prompt) > 4000:
             raise ValueError("Image generation prompt exceeds maximum length of 4000 characters.")
 
-        # Expand prompt with camera optics & lighting physics to banish AI plastic sheen
-        if request.apply_optical_physics and request.style in ["photorealistic", "realistic"]:
+        # Expand prompt with camera optics & lighting physics for raster photorealistic renders only
+        if request.apply_optical_physics and request.output_format != "svg" and request.style in ["photorealistic", "realistic"]:
             from opengen.brand.store import brand_kit_store
             brand = brand_kit_store.get_brand(request.brand_id) if request.brand_id else None
             if not request.prompt.startswith("Commercial photography of"):
@@ -65,7 +69,39 @@ class ImageEngine:
         else:
             _, out_dir = settings.allocate_run_dir("images")
 
+        # Modality Interceptor: Guard against LLM identifiers passed as image generation providers/models
+        KNOWN_LLM_INDICATORS = [
+            "qwen", "llama", "deepseek", "mistral", "claude", "gpt-", "gemini",
+            "7b", "8b", "13b", "14b", "32b", "70b", "72b", "instruct", "chat", "abliterate"
+        ]
+        if request.provider_preference:
+            pref_lower = request.provider_preference.lower()
+            if any(indicator in pref_lower for indicator in KNOWN_LLM_INDICATORS):
+                logger.warning(
+                    f"[Modality Guard] LLM identifier '{request.provider_preference}' passed to image generator. "
+                    "Autoregressive language models cannot synthesize image pixel tensors. "
+                    "Intercepting and defaulting provider to visual diffusion/vector engine."
+                )
+                request.provider_preference = "recraft" if request.output_format == "svg" else "flux"
+
         target_provider = request.provider_preference or ("recraft" if request.output_format == "svg" else "flux")
+        if not request.provider_preference and target_provider == "flux":
+            caps = hardware_governor.get_capabilities()
+            if caps.get("packages", {}).get("torch_cuda") and caps.get("packages", {}).get("diffusers"):
+                target_provider = "local"
+
+        # Grounding: Enrich character and entity concepts with live web reference tags
+        if getattr(request, "enable_web_grounding", False):
+            try:
+                from opengen.search.retriever import live_web_retriever
+                ground_rep = live_web_retriever.ground_topic(request.prompt, engine_target="character", num_results=2)
+                if ground_rep.visual_tags:
+                    tag_str = ", ".join(ground_rep.visual_tags)
+                    request.prompt = f"{request.prompt}, {tag_str}"
+                    logger.info(f"Enriched prompt with grounded visual tags: {tag_str}")
+            except Exception as e:
+                logger.warning(f"Web grounding enrichment bypassed: {e}")
+
         prompt_hash = ImageCache.compute_hash(
             request.prompt,
             request.aspect_ratio,
@@ -106,18 +142,30 @@ class ImageEngine:
             )
 
         # 2. Route to provider with MemoryGuard protection
+        is_fallback = False
+        fallback_reason: Optional[str] = None
         with hardware_governor.guard("image_generation"):
             if target_provider == "recraft" or request.output_format == "svg":
                 raw_bytes, mime, cost = self.recraft_adapter.generate(request)
                 ext = ".svg"
                 is_vec = True
+                is_fallback = self.recraft_adapter.last_is_fallback
+                fallback_reason = "recraft_key_missing_svg_fallback" if is_fallback else None
             elif target_provider == "dalle":
                 raw_bytes, mime, cost = self.dalle_adapter.generate(request)
+                ext = ".png"
+                is_vec = False
+            elif target_provider in ["comfy", "local_comfy"]:
+                raw_bytes, mime, cost = self.local_comfy.generate(request)
                 ext = ".png"
                 is_vec = False
             elif target_provider in ["local", "diffusers", "gpu"]:
                 raw_bytes, mime, cost = self.local_diffusers.generate(request)
                 ext = ".png"
+                is_vec = False
+            elif target_provider in ["public", "free"]:
+                raw_bytes, mime, cost = self.public_ai.generate(request)
+                ext = ".png" if "png" in mime else ".jpg"
                 is_vec = False
             else:
                 try:
@@ -125,25 +173,37 @@ class ImageEngine:
                     ext = ".png"
                     is_vec = False
                 except Exception as flux_err:
-                    if self.local_diffusers.is_available():
-                        try:
-                            logger.info(f"Cloud FLUX skipped ({flux_err}). Running local diffusers on GPU...")
-                            raw_bytes, mime, cost = self.local_diffusers.generate(request)
-                            ext = ".png"
-                            is_vec = False
-                        except Exception as local_err:
-                            logger.warning(f"Local diffusers failed ({local_err}), falling back to vector SVG...")
-                            raw_bytes, mime, cost = self.recraft_adapter.generate(request)
-                            ext = ".svg"
-                            is_vec = True
-                    else:
-                        logger.info("Falling back to vector SVG generation...")
-                        raw_bytes, mime, cost = self.recraft_adapter.generate(request)
-                        ext = ".svg"
-                        is_vec = True
+                    raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
+                        request, flux_err
+                    )
 
-        # 3. Post-Process via Compositor
+        # 3. Post-Process via Compositor & Modern Vector/Shader Pipeline
         processed_bytes = ImageCompositor.process_image(raw_bytes, mime, request.transparent_background)
+
+        # If vector style requested but raster produced, trace vector contours to SVG
+        if (request.style == "vector" or request.output_format == "svg") and not is_vec:
+            try:
+                from opengen.engines.image.line_art import LineArtVectorTracer
+                import io
+                raster_img = Image.open(io.BytesIO(processed_bytes))
+                svg_str = LineArtVectorTracer.trace_contours_to_svg(raster_img)
+                processed_bytes = svg_str.encode("utf-8")
+                ext = ".svg"
+                mime = "image/svg+xml"
+                is_vec = True
+            except Exception as tr_err:
+                logger.warning(f"Line art vector tracing fallback bypassed: {tr_err}")
+        elif not is_vec and request.style in ["cinematic", "photorealistic"]:
+            try:
+                from opengen.engines.image.shaders import ShadercnPostProcessor
+                import io
+                pil_in = Image.open(io.BytesIO(processed_bytes))
+                pil_out = ShadercnPostProcessor.process_pipeline(pil_in, enable_grain=True, enable_chroma=True)
+                buf = io.BytesIO()
+                pil_out.save(buf, format="PNG" if "png" in mime else "JPEG")
+                processed_bytes = buf.getvalue()
+            except Exception as sh_err:
+                logger.debug(f"Shadercn post-processing bypassed: {sh_err}")
 
         # 4. Write to immutable L2 cache binary store AND isolated output run folder
         cache_img_dir = settings.CACHE_DIR / "images"
@@ -174,7 +234,105 @@ class ImageEngine:
             provider_used=target_provider,
             model_used=target_provider,
             cost_usd=cost,
-            is_vector=is_vec
+            is_vector=is_vec,
+            is_fallback=is_fallback,
+            fallback_reason=fallback_reason,
+        )
+
+    def _fallback_raster_route(self, request: ImageRequest, root_err: Exception):
+        """Tries ComfyUI, local diffusers, Public AI, and DiagramEngine SVG in priority order."""
+        if self.local_comfy.is_available():
+            try:
+                raw_bytes, mime, cost = self.local_comfy.generate(request)
+                return raw_bytes, mime, cost, ".png", False, False, None
+            except Exception as comfy_err:
+                logger.info(f"Local ComfyUI skipped ({comfy_err})")
+        if self.local_diffusers.is_available():
+            try:
+                raw_bytes, mime, cost = self.local_diffusers.generate(request)
+                return raw_bytes, mime, cost, ".png", False, False, None
+            except Exception as local_err:
+                logger.info(f"Local diffusers failed ({local_err})")
+        try:
+            raw_bytes, mime, cost = self.public_ai.generate(request)
+            ext = ".png" if "png" in mime else ".jpg"
+            return raw_bytes, mime, cost, ext, False, True, "cloud_diffusion_fallback_public_ai"
+        except Exception as pub_err:
+            logger.info(f"Public AI failed ({pub_err}); using vector fallback ({root_err}).")
+            raw_bytes, mime, cost = self.recraft_adapter.generate(request)
+            return raw_bytes, mime, cost, ".svg", True, True, "image_providers_unavailable_svg_fallback"
+
+    def edit_image(
+        self,
+        image_path: str,
+        instruction: str,
+        mask_path: Optional[str] = None,
+        output_path: Optional[str] = None,
+    ) -> ImageResponse:
+        """Applies instruction-driven edits via Local ComfyUI inpaint (if online) or Pillow compositor."""
+        src = Path(image_path)
+        if not src.exists():
+            raise FileNotFoundError(f"Source image not found for edit: {image_path}")
+
+        out = Path(output_path) if output_path else settings.allocate_run_dir("images")[1] / f"{src.stem}_edited.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+
+        if self.local_comfy.is_available():
+            try:
+                raw_bytes, mime, cost = self.local_comfy.edit_image(str(src), instruction, mask_path=mask_path)
+                out.write_bytes(raw_bytes)
+                with Image.open(out) as im:
+                    w, h = im.size
+                return ImageResponse(
+                    file_path=str(out), mime_type=mime, width=w, height=h,
+                    provider_used="local_comfy", model_used="comfy_inpaint", cost_usd=cost,
+                )
+            except Exception as exc:
+                logger.info(f"ComfyUI edit skipped ({exc}); using Pillow pixel editor.")
+
+        from PIL import ImageEnhance, ImageFilter, ImageOps
+        with Image.open(src) as orig_im:
+            base = orig_im.convert("RGBA")
+
+        edited = base.copy()
+        inst = instruction.lower()
+        matched_edit = False
+        if any(k in inst for k in ("grayscale", "monochrome", "black and white", "b&w")):
+            edited = ImageOps.grayscale(edited.convert("RGB")).convert("RGBA")
+            matched_edit = True
+        if any(k in inst for k in ("bright", "lighten", "exposure")):
+            edited = ImageEnhance.Brightness(edited).enhance(1.25)
+            matched_edit = True
+        if any(k in inst for k in ("dark", "moody", "dim")):
+            edited = ImageEnhance.Brightness(edited).enhance(0.78)
+            matched_edit = True
+        if any(k in inst for k in ("contrast", "punchy", "dramatic")):
+            edited = ImageEnhance.Contrast(edited).enhance(1.3)
+            matched_edit = True
+        if any(k in inst for k in ("vibrant", "saturate", "pop")):
+            edited = ImageEnhance.Color(edited).enhance(1.35)
+            matched_edit = True
+        if any(k in inst for k in ("blur", "soften", "bokeh")):
+            edited = edited.filter(ImageFilter.GaussianBlur(radius=3.5))
+            matched_edit = True
+        if any(k in inst for k in ("sharpen", "crisp", "detail")):
+            edited = edited.filter(ImageFilter.SHARPEN)
+            matched_edit = True
+        if "invert" in inst:
+            edited = ImageOps.invert(edited.convert("RGB")).convert("RGBA")
+            matched_edit = True
+
+        if mask_path and Path(mask_path).exists():
+            with Image.open(mask_path) as m_im:
+                alpha_mask = m_im.convert("L").resize(base.size, Image.Resampling.BILINEAR)
+            edited = Image.composite(edited, base, alpha_mask)
+
+        edited.save(str(out), format="PNG")
+        fb_reason = "comfyui_offline_pillow_editor" if matched_edit else "unsupported_semantic_edit_offline_comfy_required"
+        return ImageResponse(
+            file_path=str(out), mime_type="image/png", width=edited.width, height=edited.height,
+            provider_used="pillow_editor", model_used="instruction_compositor", cost_usd=0.0,
+            is_fallback=True, fallback_reason=fb_reason,
         )
 
     def composite_product_shadow(

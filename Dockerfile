@@ -1,36 +1,37 @@
 # OpenGen Multi-Modal Generation Framework Dockerfile
 FROM python:3.11-slim
 
-# Set non-interactive debian frontend
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    OPENGEN_WORK_DIR=/app/runtime
 
-# Install system dependencies (LibreOffice for PDF rendering, tesseract for OCR, libgl for opencv/PIL)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libreoffice-writer \
+    ffmpeg \
     tesseract-ocr \
+    fonts-liberation \
+    fonts-dejavu-core \
     libgl1 \
     libglib2.0-0 \
     curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 10001 opengen
 
 WORKDIR /app
 
-# Copy project specification & install dependencies
-COPY pyproject.toml README.md ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -e .
-
-# Copy source tree
+COPY pyproject.toml README.md LICENSE ./
 COPY src/ /app/src/
-COPY app/ /app/app/
+COPY templates/ /app/templates/
 
-# Create runtime directories
-RUN mkdir -p /app/data/uploads /app/output /app/cache
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir ".[vision,audio,spreadsheets]" && \
+    mkdir -p /app/runtime/data/uploads /app/runtime/output /app/runtime/cache && \
+    chown -R opengen:opengen /app
 
+USER opengen
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD curl -fsS http://127.0.0.1:8000/api/v1/health || exit 1
 
-# Default command runs the REST API and MCP stdio
-CMD ["uvicorn", "opengen.api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "opengen.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

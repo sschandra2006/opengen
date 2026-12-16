@@ -24,6 +24,13 @@ class TypstCompiler:
         """Checks if the native typst binary is present in system PATH."""
         return shutil.which("typst") is not None
 
+    @staticmethod
+    def _typst_escape(val: Any) -> str:
+        s = str(val or "")
+        for ch in ("\\", "#", "[", "]", "*", "_"):
+            s = s.replace(ch, f"\\{ch}")
+        return s.replace('"', '\\"')
+
     @classmethod
     def build_typst_source(
         cls,
@@ -34,10 +41,11 @@ class TypstCompiler:
         Synthesizes standard Typst markup enforcing Swiss Editorial Typography,
         modular scaling, widow/orphan suppression, and Bento KPI cards.
         """
-        brand_name = data.get("brand_name", brand.brandName if brand else "OpenGen Corporate")
-        title = data.get("title", "Executive Architecture & Financial Report")
-        subtitle = data.get("subtitle", "Strategic Blueprint & Operational Performance Overview")
-        executive_summary = data.get("executive_summary", "")
+        esc = cls._typst_escape
+        brand_name = esc(data.get("brand_name", brand.brandName if brand else "OpenGen Corporate"))
+        title = esc(data.get("title", "Executive Architecture & Financial Report"))
+        subtitle = esc(data.get("subtitle", "Strategic Blueprint & Operational Performance Overview"))
+        executive_summary = esc(data.get("executive_summary", ""))
         findings = data.get("findings", [])
         metrics = data.get("metrics", [])
         financial_rows = data.get("financial_rows", [])
@@ -83,7 +91,7 @@ class TypstCompiler:
             #v(0.3cm)
             #table(
               columns: (2.5fr, 1.5fr, 1.5fr, 1.2fr, 1.2fr),
-              stroke: (x, y) => if y == 0 {{ (bottom: 1.0pt + rgb("#cbd5e1")) }} else {{ (bottom: 0.5pt + rgb("#f1f5f9")) }},
+              stroke: (x, y) => if y == 0 {{ (bottom: 0.8pt + rgb("#222222")) }} else {{ (bottom: 0.35pt + rgb("#cbd5e1")) }},
               fill: (col, row) => if row == 0 {{ rgb("#f8fafc") }} else {{ none }},
               inset: (x: 10pt, y: 8pt),
               align: (col, row) => if col == 0 {{ left }} else {{ right }},
@@ -135,22 +143,27 @@ class TypstCompiler:
           ])
         )
 
-        #set text(font: ("Inter", "Helvetica", "Arial"), size: 10.5pt, fill: rgb("#0f172a"))
+        // Major Third Typographic Scale (1.25 Ratio)
+        // 10pt (caption) -> 12.5pt (body) -> 15.6pt (h3) -> 19.5pt (h2) -> 24.4pt (h1) -> 30.5pt (title)
+        #set text(font: ("Inter", "Helvetica", "Arial"), size: 12.5pt, fill: rgb("#0f172a"))
         #set par(justify: true, leading: 0.75em)
 
         // Heading Keep-with-next Guardrails
         #show heading.where(level: 1): it => block(below: 1.0em)[
-          #text(18pt, weight: "bold", fill: rgb("{p_dark}"))[#it.body]
+          #text(24.4pt, weight: "bold", fill: rgb("{p_dark}"))[#it.body]
         ]
         #show heading.where(level: 2): it => block(below: 0.8em)[
-          #text(13pt, weight: "bold", fill: rgb("{p_primary}"))[#it.body]
+          #text(19.5pt, weight: "bold", fill: rgb("{p_primary}"))[#it.body]
+        ]
+        #show heading.where(level: 3): it => block(below: 0.6em)[
+          #text(15.6pt, weight: "bold", fill: rgb("{p_dark}"))[#it.body]
         ]
 
         // Document Title Banner
         #v(0.6cm)
-        #text(26pt, weight: "bold", fill: rgb("{p_dark}"))[{title}]
+        #text(30.5pt, weight: "bold", fill: rgb("{p_dark}"))[{title}]
         #v(0.2cm)
-        #text(12pt, fill: rgb("#64748b"))[{subtitle}]
+        #text(12.5pt, fill: rgb("#64748b"))[{subtitle}]
         #v(0.8cm)
 
         // Executive Bento Stat Card Grid

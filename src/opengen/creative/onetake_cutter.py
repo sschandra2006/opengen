@@ -77,19 +77,44 @@ class OneTakeCutter:
 
         return speech_ranges or [(0.0, round(total_duration, 3))]
 
-    def detect_speech_ranges(self, input_video: str, silence_thresh_sec: float = 0.35) -> List[Tuple[float, float]]:
-        """Identifies active speech intervals via Whisper or FFmpeg."""
+    def detect_speech_ranges(
+        self,
+        input_video: str,
+        silence_thresh_sec: float = 0.35,
+        breath_pad_sec: float = 0.14,
+    ) -> List[Tuple[float, float]]:
+        """Identifies active speech intervals with 120-180ms natural breath padding."""
         ranges = self._get_speech_ranges_whisper(input_video, silence_thresh_sec)
         if ranges is None:
             ranges = self._get_speech_ranges_ffmpeg(input_video, silence_thresh_sec)
-        return ranges
+        return self.pad_speech_ranges(ranges, breath_pad_sec=breath_pad_sec)
+
+    @staticmethod
+    def pad_speech_ranges(
+        ranges: List[Tuple[float, float]],
+        breath_pad_sec: float = 0.14,
+    ) -> List[Tuple[float, float]]:
+        """Adds soft breath lead-in/tail padding without overlapping neighboring cuts."""
+        if not ranges or breath_pad_sec <= 0.0:
+            return ranges
+        pad = min(0.18, max(0.12, float(breath_pad_sec)))
+        padded: List[Tuple[float, float]] = []
+        for idx, (st, en) in enumerate(ranges):
+            prev_end = padded[-1][1] if padded else 0.0
+            new_st = round(max(prev_end, st - pad * 0.5), 3)
+            next_st = ranges[idx + 1][0] if idx + 1 < len(ranges) else (en + pad)
+            new_en = round(min(next_st, en + pad * 0.5), 3)
+            if new_en > new_st:
+                padded.append((new_st, new_en))
+        return padded
 
     def process_talking_head(
         self,
         input_video: str,
         output_video: str,
         silence_thresh_sec: float = 0.35,
-        zoom_punch_scale: float = 1.25
+        zoom_punch_scale: float = 1.25,
+        breath_pad_sec: float = 0.14,
     ) -> str:
         """
         Removes silent pauses and applies alternating 1.0x / 1.25x camera punch-ins.
@@ -102,7 +127,9 @@ class OneTakeCutter:
         if not in_path.exists():
             raise FileNotFoundError(f"Input video not found: {in_path}")
 
-        speech_ranges = self.detect_speech_ranges(str(in_path), silence_thresh_sec)
+        speech_ranges = self.detect_speech_ranges(
+            str(in_path), silence_thresh_sec, breath_pad_sec=breath_pad_sec
+        )
         if not speech_ranges:
             shutil.copy2(str(in_path), str(out_path))
             return str(out_path)

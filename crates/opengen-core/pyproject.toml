@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "opengen-core"
+version = "1.1.0"
+requires-python = ">=3.11"
+description = "Precompiled Rust PyO3 extension providing opengen._native acceleration kernels."
+
+[tool.maturin]
+module-name = "opengen._native"
+features = ["pyo3/extension-module"]

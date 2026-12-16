@@ -16,6 +16,7 @@ from opengen.hardware.diffusion_governor import DiffusionGovernor
 from opengen.hardware.video_governor import VideoGovernor
 from opengen.hardware.memory_guard import MemoryGuard, HardwareMemoryError
 from opengen.hardware.governor import AdaptiveGovernor, hardware_governor
+from opengen.hardware.capabilities import CapabilityMatrix
 
 __all__ = [
     "HardwareTier",
@@ -31,4 +32,5 @@ __all__ = [
     "HardwareMemoryError",
     "AdaptiveGovernor",
     "hardware_governor",
+    "CapabilityMatrix",
 ]

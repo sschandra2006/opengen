@@ -30,6 +30,30 @@ def resolve_tier_remote_model(tier: HardwareTier) -> str:
     return default_m
 
 
+def resolve_tier_local_model(tier: HardwareTier) -> str:
+    """Dynamically resolves recommended local model based on hardware tier and family configuration."""
+    import os
+    family = os.environ.get("OPENGEN_LOCAL_MODEL_FAMILY", "qwen2.5").lower()
+    custom_override = os.environ.get("OPENGEN_DEFAULT_LOCAL_MODEL")
+    if custom_override and tier == HardwareTier.TIER_1_BUDGET:
+        return custom_override
+
+    tier_map = {
+        HardwareTier.TIER_0_POTATO: {"qwen": "ollama/qwen2.5:1.5b", "llama": "ollama/llama3.2:1b", "deepseek": "ollama/deepseek-r1:1.5b"},
+        HardwareTier.TIER_1_BUDGET: {"qwen": "ollama/qwen2.5:7b", "llama": "ollama/llama3.1:8b", "deepseek": "ollama/deepseek-r1:7b"},
+        HardwareTier.TIER_2_PRO: {"qwen": "ollama/qwen2.5:14b", "llama": "ollama/llama3.3:70b", "deepseek": "ollama/deepseek-r1:14b"},
+        HardwareTier.TIER_3_STUDIO: {"qwen": "ollama/qwen2.5:72b", "llama": "ollama/llama3.3:70b", "deepseek": "ollama/deepseek-r1:70b"},
+    }
+
+    selected_family = "qwen"
+    for k in ["llama", "deepseek", "mistral"]:
+        if k in family:
+            selected_family = k
+            break
+
+    return tier_map.get(tier, {}).get(selected_family, "ollama/qwen2.5:7b")
+
+
 class TierClassifier:
     """Classifies host hardware and formulates adaptive execution policies."""
 
@@ -80,7 +104,7 @@ class TierClassifier:
                 max_llm_context=2048,
                 max_output_tokens=768,
                 allow_local_llm=False,
-                recommended_local_model="ollama/qwen2.5:1.5b",
+                recommended_local_model=resolve_tier_local_model(tier),
                 recommended_remote_model=resolve_tier_remote_model(tier),
                 image_max_resolution=512,
                 image_enable_cpu_offload=True,
@@ -102,7 +126,7 @@ class TierClassifier:
                 max_llm_context=4096,
                 max_output_tokens=1536,
                 allow_local_llm=True,
-                recommended_local_model="ollama/qwen2.5:7b",
+                recommended_local_model=resolve_tier_local_model(tier),
                 recommended_remote_model=resolve_tier_remote_model(tier),
                 image_max_resolution=768,
                 image_enable_cpu_offload=True,
@@ -124,7 +148,7 @@ class TierClassifier:
                 max_llm_context=16384,
                 max_output_tokens=4096,
                 allow_local_llm=True,
-                recommended_local_model="ollama/qwen2.5:14b",
+                recommended_local_model=resolve_tier_local_model(tier),
                 recommended_remote_model=resolve_tier_remote_model(tier),
                 image_max_resolution=1024,
                 image_enable_cpu_offload=False,
@@ -146,7 +170,7 @@ class TierClassifier:
                 max_llm_context=65536,
                 max_output_tokens=8192,
                 allow_local_llm=True,
-                recommended_local_model="ollama/qwen2.5:72b",
+                recommended_local_model=resolve_tier_local_model(tier),
                 recommended_remote_model=resolve_tier_remote_model(tier),
                 image_max_resolution=2048,
                 image_enable_cpu_offload=False,

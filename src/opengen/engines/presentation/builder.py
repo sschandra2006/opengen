@@ -21,8 +21,15 @@ from opengen.engines.presentation.charts import NativeChartBuilder
 logger = logging.getLogger(__name__)
 
 def _hex_to_rgb(hex_str: str) -> RGBColor:
-    hex_clean = hex_str.lstrip('#')
-    return RGBColor(*(int(hex_clean[i:i+2], 16) for i in (0, 2, 4)))
+    hex_clean = str(hex_str or "0f172a").strip().lstrip("#")
+    if len(hex_clean) == 3:
+        hex_clean = "".join(c * 2 for c in hex_clean)
+    if len(hex_clean) != 6:
+        hex_clean = "0f172a"
+    try:
+        return RGBColor(*(int(hex_clean[i:i+2], 16) for i in (0, 2, 4)))
+    except ValueError:
+        return RGBColor(15, 23, 42)
 
 class PresentationBuilder:
     """Builds native widescreen 16:9 PowerPoint presentations."""

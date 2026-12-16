@@ -1,0 +1,38 @@
+name: Rust Acceleration Wheels & MCP Binary
+
+on:
+  push:
+    branches: [main]
+    paths: ["crates/**", ".github/workflows/rust-wheels.yml"]
+    tags: ["v*.*.*"]
+  pull_request:
+    paths: ["crates/**"]
+
+jobs:
+  rust-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run cargo test across workspace crates
+        run: |
+          cargo test --manifest-path crates/opengen-core/Cargo.toml
+          cargo test --manifest-path crates/opengen-mcp/Cargo.toml
+
+  build-pyo3-wheels:
+    needs: rust-unit-tests
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release -m crates/opengen-core/Cargo.toml --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opengen-core-${{ matrix.os }}
+          path: dist

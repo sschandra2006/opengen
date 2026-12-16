@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     HISTORY_DIR: Path = PROJECT_ROOT / ".ai-document-memory" / "generation_history"
     VALIDATION_DIR: Path = PROJECT_ROOT / ".ai-document-memory" / "validation_reports"
     DB_PATH: Path = PROJECT_ROOT / ".ai-document-memory" / "metadata.db"
+    CONTENT_DIR: Path = PROJECT_ROOT / "content"
+    MUSIC_DIR: Path = PROJECT_ROOT / "music"
+    STAGED_REELS_DIR: Path = PROJECT_ROOT / "output" / "staged_reels"
     
     # File limits & security
     MAX_FILE_SIZE_BYTES: int = 50 * 1024 * 1024  # 50MB

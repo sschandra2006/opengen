@@ -46,8 +46,9 @@ class HandwritingEngine:
         lined notebook paper into a home printer.
         """
         lines = self._wrap_text_to_margins(text) or [""]
-        width_px = int(8.5 * self.specs.dpi)
-        height_px = int(11.0 * self.specs.dpi)
+        w_in, h_in = self.specs.page_dimensions_inches
+        width_px = int(w_in * self.specs.dpi)
+        height_px = int(h_in * self.specs.dpi)
         start_y = int((self.specs.top_margin_mm / 25.4) * self.specs.dpi)
         max_lines_per_page = max(1, int((height_px - start_y - 100) / self.specs.line_pitch_px))
 
@@ -186,8 +187,9 @@ class HandwritingEngine:
         compatible with AxiDraw, CNC hardware, and vector pen plotters.
         """
         lines = self._wrap_text_to_margins(text) or [""]
-        width_px = int(8.5 * self.specs.dpi)
-        height_px = int(11.0 * self.specs.dpi)
+        w_in, h_in = self.specs.page_dimensions_inches
+        width_px = int(w_in * self.specs.dpi)
+        height_px = int(h_in * self.specs.dpi)
         start_y = int((self.specs.top_margin_mm / 25.4) * self.specs.dpi)
 
         paths = []
@@ -223,9 +225,10 @@ class HandwritingEngine:
                 prev_exit = (current_x + dx + char_w - 1, baseline_y + dy + 10)
                 current_x += char_w + dx
 
+        paths_str = "\n    ".join(paths)
         svg_content = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width_px} {height_px}" width="{width_px}" height="{height_px}">
   <g id="axidraw-layer" stroke-linecap="round" stroke-linejoin="round">
-    {"\n    ".join(paths)}
+    {paths_str}
   </g>
 </svg>'''
 

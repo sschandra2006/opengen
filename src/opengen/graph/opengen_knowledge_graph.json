@@ -1,0 +1,104 @@
+{
+  "version": "1.0.0",
+  "project": "OpenGen Universal Generation Platform",
+  "ai_runtime": {
+    "model": "huihui_ai/qwen2.5-abliterate:7b-instruct",
+    "alias": "opengen-uncensored:latest",
+    "tunnel": "Cloudflare Tunnel -> Kaggle GPU (T4/P100)",
+    "protocol": "OpenAI /v1/chat/completions with tools"
+  },
+  "engines": {
+    "document": {
+      "id": "ENG_DOC",
+      "entrypoint": "src/opengen/engines/document/creator.py:DocumentCreator",
+      "tool": "generate_document",
+      "outputs": ["docx", "pdf"],
+      "mime_types": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/pdf"],
+      "magic_bytes": {"docx": "504B0304", "pdf": "25504446"},
+      "required_packages": ["reportlab>=4.0", "python-docx>=1.0", "docxtpl>=0.16"],
+      "status": "WORKING"
+    },
+    "presentation": {
+      "id": "ENG_PPT",
+      "entrypoint": "src/opengen/engines/presentation/builder.py:PresentationBuilder",
+      "tool": "generate_presentation",
+      "outputs": ["pptx", "html"],
+      "mime_types": ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/html"],
+      "magic_bytes": {"pptx": "504B0304"},
+      "required_packages": ["python-pptx>=1.0"],
+      "status": "WORKING"
+    },
+    "image": {
+      "id": "ENG_IMG",
+      "entrypoint": "src/opengen/engines/image/engine.py:ImageEngine",
+      "tool": "generate_image",
+      "outputs": ["png", "jpg", "svg"],
+      "mime_types": ["image/png", "image/jpeg", "image/svg+xml"],
+      "magic_bytes": {"png": "89504E47", "jpg": "FFD8FF"},
+      "required_packages": ["pillow>=10.0", "httpx>=0.27"],
+      "status": "WORKING"
+    },
+    "handwriting": {
+      "id": "ENG_HW",
+      "entrypoint": "src/opengen/engines/handwriting/engine.py:HandwritingEngine",
+      "tool": "generate_handwriting",
+      "outputs": ["pdf", "png"],
+      "mime_types": ["application/pdf", "image/png"],
+      "magic_bytes": {"pdf": "25504446"},
+      "required_packages": ["reportlab>=4.0", "pillow>=10.0", "fonttools>=4.0"],
+      "status": "WORKING"
+    },
+    "motion": {
+      "id": "ENG_VID",
+      "entrypoint": "src/opengen/engines/motion/adapter.py:MotionSubprocessAdapter",
+      "tool": "generate_video",
+      "outputs": ["mp4"],
+      "mime_types": ["video/mp4"],
+      "magic_bytes": {"mp4": "ftyp"},
+      "required_packages": ["ffmpeg (CLI)", "bun (CLI)", "playwright-core (Bun package)"],
+      "status": "WORKING"
+    }
+  },
+  "pipeline_flow": [
+    "1. User Natural Language Request",
+    "2. ProviderManager calls Qwen 2.5 7B via Cloudflare with ENGINE_TOOLS",
+    "3. Qwen produces tool_calls with JSON arguments (validated via Pydantic schemas)",
+    "4. EngineDispatcher routes tool call to SDK client method (Document/Presentation/Image/Handwriting/Motion)",
+    "5. Target Engine generates artifact on disk in isolated output/<engine>/<run_id>/",
+    "6. OutputValidator verifies file existence, size > 0, and magic bytes",
+    "7. Tool execution result fed back to Qwen in Turn 2",
+    "8. Qwen synthesizes final markdown response with verified file paths"
+  ],
+  "diagnostic_rules": [
+    {
+      "symptom": "Model replies with text describing generation but generates no files",
+      "root_cause": "Turn 1 tool_calls missing or model ignored tools in prompt",
+      "file": "src/opengen/orchestrator/orchestrator.py",
+      "solution": "Orchestrator intent fallback (_infer_tools_from_prompt) triggers tool execution automatically"
+    },
+    {
+      "symptom": "AuthenticationError: Incorrect API key provided",
+      "root_cause": "LiteLLM routed to OpenAI public cloud instead of remote Kaggle proxy",
+      "file": "src/opengen/providers/manager.py",
+      "solution": "Verify OPENGEN_BASE_URL and OPENGEN_API_TOKEN in environment; check api_base in chat_with_tools"
+    },
+    {
+      "symptom": "ModuleNotFoundError: No module named 'reportlab'",
+      "root_cause": "ReportLab missing from virtual environment (.venv)",
+      "file": ".venv",
+      "solution": "Run 'uv pip install reportlab' in .venv"
+    },
+    {
+      "symptom": "Cannot find package 'playwright-core' during video rendering",
+      "root_cause": "Renderer node_modules missing in motion studio",
+      "file": "motion studio/packages/renderer",
+      "solution": "Run 'bun add playwright-core' inside motion studio/packages/renderer"
+    },
+    {
+      "symptom": "Zero-byte file or unvalidated artifact returned",
+      "root_cause": "Engine returned empty string or failed silently without raising error",
+      "file": "src/opengen/orchestrator/validator.py",
+      "solution": "OutputValidator flags file as invalid and prevents success claim to Qwen"
+    }
+  ]
+}

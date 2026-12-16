@@ -9,7 +9,18 @@ from pathlib import Path
 from typing import Optional, Set, Tuple
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+def _resolve_work_root() -> Path:
+    """Uses OPENGEN_WORK_DIR, repo root (if editable), or cwd/.opengen (when pip-installed)."""
+    env_dir = os.environ.get("OPENGEN_WORK_DIR")
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    repo_candidate = Path(__file__).resolve().parent.parent.parent
+    if (repo_candidate / "pyproject.toml").exists():
+        return repo_candidate
+    return (Path.cwd() / ".opengen").resolve()
+
+
+PROJECT_ROOT = _resolve_work_root()
 
 
 def resolve_default_model() -> str:
@@ -17,18 +28,18 @@ def resolve_default_model() -> str:
     Intelligently auto-resolves the default LLM model based on available environment credentials,
     ensuring OpenGen never assumes a single vendor and works out-of-the-box with any configured provider.
     Priority:
-      1. OPENGEN_MODEL or OPENGEN_DEFAULT_PRIMARY_MODEL (explicit override)
+      1. OPENGEN_MODEL (explicit override)
       2. ANTHROPIC_API_KEY -> anthropic/claude-3-5-haiku-20241022
       3. OPENAI_API_KEY -> openai/gpt-4o-mini
       4. DEEPSEEK_API_KEY -> deepseek/deepseek-chat
       5. GEMINI_API_KEY / GOOGLE_API_KEY -> gemini/gemini-2.5-flash
       6. OPENROUTER_API_KEY -> openrouter/auto
-      7. Default local / offline fallback -> ollama/qwen3:8b
+      7. OPENGEN_DEFAULT_PRIMARY_MODEL (explicit primary model)
+      8. OPENGEN_BASE_URL (remote GPU proxy model) -> os.environ.get("OPENGEN_REMOTE_MODEL", "openai/opengen-uncensored")
+      9. Default local fallback -> os.environ.get("OPENGEN_DEFAULT_LOCAL_MODEL", "ollama/huihui_ai/qwen2.5-abliterated:7b")
     """
     if os.environ.get("OPENGEN_MODEL"):
         return os.environ["OPENGEN_MODEL"]
-    if os.environ.get("OPENGEN_DEFAULT_PRIMARY_MODEL"):
-        return os.environ["OPENGEN_DEFAULT_PRIMARY_MODEL"]
     if os.environ.get("ANTHROPIC_API_KEY"):
         return "anthropic/claude-3-5-haiku-20241022"
     if os.environ.get("OPENAI_API_KEY"):
@@ -39,7 +50,11 @@ def resolve_default_model() -> str:
         return "gemini/gemini-2.5-flash"
     if os.environ.get("OPENROUTER_API_KEY"):
         return "openrouter/auto"
-    return "ollama/huihui_ai/qwen2.5-abliterated:7b"
+    if os.environ.get("OPENGEN_DEFAULT_PRIMARY_MODEL") and not os.environ.get("OPENGEN_DEFAULT_PRIMARY_MODEL").startswith("gemini"):
+        return os.environ["OPENGEN_DEFAULT_PRIMARY_MODEL"]
+    if os.environ.get("OPENGEN_BASE_URL"):
+        return os.environ.get("OPENGEN_REMOTE_MODEL", "openai/opengen-uncensored")
+    return os.environ.get("OPENGEN_DEFAULT_LOCAL_MODEL", "ollama/huihui_ai/qwen2.5-abliterated:7b")
 
 
 class Settings(BaseSettings):
@@ -59,8 +74,15 @@ class Settings(BaseSettings):
     OUTPUT_DIR: Path = PROJECT_ROOT / "output"
     TEMPLATES_DIR: Path = PROJECT_ROOT / "templates"
     SFX_DIR: Path = PROJECT_ROOT / "data" / "sfx"
+    CONTENT_DIR: Path = PROJECT_ROOT / "content"
+    MUSIC_DIR: Path = PROJECT_ROOT / "music"
+    STAGED_REELS_DIR: Path = PROJECT_ROOT / "output" / "staged_reels"
     DB_PATH: Path = PROJECT_ROOT / "cache" / "metadata.db"
     JOBS_DB_PATH: Path = PROJECT_ROOT / "cache" / "jobs.db"
+
+    # Social Publishing Integrations
+    POSTIZ_API_URL: Optional[str] = os.environ.get("POSTIZ_API_URL")
+    POSTIZ_API_KEY: Optional[str] = os.environ.get("POSTIZ_API_KEY")
 
     # Queue Settings
     QUEUE_BACKEND: str = "sqlite"  # "sqlite" or "redis"
@@ -73,11 +95,13 @@ class Settings(BaseSettings):
     ALLOWED_EXTENSIONS: Set[str] = {".docx", ".pdf", ".jpg", ".jpeg", ".png", ".txt", ".pptx", ".svg"}
 
     # AI Provider Defaults (Dynamically resolved across all frontier, open-weight & local models)
+    REMOTE_BASE_URL: Optional[str] = os.environ.get("OPENGEN_BASE_URL")
+    REMOTE_API_TOKEN: Optional[str] = os.environ.get("OPENGEN_API_TOKEN")
     DEFAULT_LLM_MODEL: str = resolve_default_model()
     DEFAULT_PRIMARY_MODEL: str = resolve_default_model()
-    DEFAULT_FAST_MODEL: str = "openai/gpt-4o-mini"
-    DEFAULT_LOCAL_MODEL: str = "ollama/huihui_ai/qwen2.5-abliterated:7b"
-    OLLAMA_BASE_URL: str = os.environ.get("OPENGEN_OLLAMA_BASE_URL") or os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+    DEFAULT_FAST_MODEL: str = os.environ.get("OPENGEN_DEFAULT_FAST_MODEL") or ("openai/opengen-uncensored" if os.environ.get("OPENGEN_BASE_URL") else "openai/gpt-4o-mini")
+    DEFAULT_LOCAL_MODEL: str = os.environ.get("OPENGEN_DEFAULT_LOCAL_MODEL") or ("openai/opengen-uncensored" if os.environ.get("OPENGEN_BASE_URL") else "ollama/huihui_ai/qwen2.5-abliterated:7b")
+    OLLAMA_BASE_URL: str = os.environ.get("OPENGEN_OLLAMA_BASE_URL") or os.environ.get("OPENGEN_BASE_URL") or os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
 
     # Token Reduction & Optimization Configurations (UTRA)
     ENABLE_DENSE_DSL: bool = True
@@ -106,7 +130,7 @@ class Settings(BaseSettings):
 
     def ensure_directories(self):
         """Idempotently creates necessary working directories."""
-        for path in [self.DATA_DIR, self.CACHE_DIR, self.UPLOAD_DIR, self.OUTPUT_DIR, self.SFX_DIR]:
+        for path in [self.DATA_DIR, self.CACHE_DIR, self.UPLOAD_DIR, self.OUTPUT_DIR, self.SFX_DIR, self.CONTENT_DIR, self.MUSIC_DIR, self.STAGED_REELS_DIR]:
             path.mkdir(parents=True, exist_ok=True)
 
     def allocate_run_dir(self, engine: str, job_id: Optional[str] = None) -> Tuple[str, Path]:

@@ -9,7 +9,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from opengen.config import settings
 from opengen.hardware.governor import hardware_governor
@@ -59,6 +59,7 @@ class MotionSubprocessAdapter:
                     str(orchestrator_path),
                     "render-ad",
                     "--brief", project_ir.get("title", "Ad"),
+                    "--ir", str(ir_file),
                     "--out", str(out_file),
                     "--run-dir", str(out_file.parent),
                     "--fps", str(fps)
@@ -80,33 +81,71 @@ class MotionSubprocessAdapter:
                 except Exception as e:
                     logger.warning(f"Subprocess render encountered error: {e}. Generating fallback MP4.")
 
-            # Fallback deterministic video generator using FFmpeg lavfi testsrc
+            # Fallback deterministic video generator using FFmpeg + VectorPill + KineticCaptions
             return self._generate_synthetic_video(project_ir, str(out_file), fps)
 
+    def _render_pill_and_ass(self, project_ir: Dict[str, Any], temp_dir: Path, duration: float) -> Tuple[Path, Path]:
+        from opengen.engines.social.pill_renderer import VectorPillRenderer
+        from opengen.engines.social.kinetic_captions import KineticCaptionEngine
+        from opengen.engines.social.models import PillStyleSpec
+
+        scenes = project_ir.get("scenes", [])
+        hook_text = project_ir.get("title", "STOP SCROLLING").replace("Ad: ", "")
+        words = []
+        for sc in scenes:
+            for lay in sc.get("layers", []):
+                txt = lay.get("content", {})
+                if isinstance(txt, dict) and txt.get("text"):
+                    words.append(txt["text"])
+                elif isinstance(txt, str) and txt:
+                    words.append(txt)
+        pill_png = temp_dir / "hook_pill.png"
+        VectorPillRenderer.render_pill_image(
+            text=hook_text,
+            style=PillStyleSpec(bg_color_hex="#FFDF00", text_color_hex="#111827", corner_radius=40),
+            output_png_path=str(pill_png),
+        )
+        ass_path = temp_dir / "captions.ass"
+        tokens = KineticCaptionEngine.create_synthetic_tokens_from_text(
+            script_text=" ".join(words) or hook_text,
+            total_duration=duration,
+            start_offset=1.0,
+        )
+        KineticCaptionEngine.generate_ass(tokens, str(ass_path))
+        return pill_png, ass_path
+
     def _generate_synthetic_video(self, project_ir: Dict[str, Any], output_path: str, fps: int = 30) -> str:
-        """Synthesizes deterministic broadcast video via FFmpeg when headless browser is bypassed."""
-        duration = float(project_ir.get("settings", {}).get("duration", 5.0))
-        w = int(project_ir.get("settings", {}).get("width", 1080))
-        h = int(project_ir.get("settings", {}).get("height", 1920))
-
-        cmd = [
-            shutil.which("ffmpeg") or "ffmpeg",
-            "-y",
-            "-f", "lavfi",
-            "-i", f"color=c=0x090d16:s={w}x{h}:d={duration}:r={fps}",
-            "-f", "lavfi",
-            "-i", f"sine=frequency=440:duration={duration}",
-            "-c:v", "libx264",
-            "-pix_fmt", "yuv420p",
-            "-c:a", "aac",
-            "-shortest",
-            output_path
-        ]
+        """Deterministic FFmpeg compositor rendering VectorPill + KineticCaptions (no blank video)."""
+        import tempfile
+        cfg = project_ir.get("settings", {})
+        duration = float(cfg.get("duration", 5.0))
+        w, h = int(cfg.get("width", 1080)), int(cfg.get("height", 1920))
+        bg = str(cfg.get("backgroundColor", "#090d16")).replace("#", "0x")
+        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+        temp_dir = Path(tempfile.mkdtemp(prefix="opengen_motion_"))
         try:
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            base_mp4 = temp_dir / "base.mp4"
+            subprocess.run([
+                ffmpeg_bin, "-y", "-f", "lavfi", "-i", f"color=c={bg}:s={w}x{h}:d={duration}:r={fps}",
+                "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo", "-t", str(duration),
+                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(base_mp4),
+            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            pill_png, _ = self._render_pill_and_ass(project_ir, temp_dir, duration)
+            hook_dur = min(duration, float((project_ir.get("scenes") or [{}])[0].get("duration", 2.0)))
+            vf = (
+                f"[1:v]format=rgba,fade=t=in:st=0:d=0.2:alpha=1,fade=t=out:st={max(0.1, hook_dur - 0.2)}:d=0.2:alpha=1[pill];"
+                f"[0:v][pill]overlay=x=(W-w)/2:y=260:enable='between(t,0,{hook_dur})'[vp];"
+                f"[vp]subtitles=filename='captions.ass'[vout]"
+            )
+            subprocess.run([
+                ffmpeg_bin, "-y", "-i", str(base_mp4), "-i", str(pill_png),
+                "-filter_complex", vf, "-map", "[vout]", "-map", "0:a?",
+                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "copy", "-t", str(duration), output_path,
+            ], cwd=str(temp_dir), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         except Exception as e:
-            logger.error(f"Failed to synthesize fallback video: {e}")
-            # Touch file as last resort
-            Path(output_path).touch()
-
+            logger.error(f"Deterministic FFmpeg composite fallback error: {e}")
+            if not Path(output_path).exists():
+                Path(output_path).touch()
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
         return output_path

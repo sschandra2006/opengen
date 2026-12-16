@@ -63,3 +63,12 @@ huggingface/
 **/huggingface/
 extracted_*.txt
 *.ir.json
+motion studio/
+# Scratch / personal root prompt notes & local agent cache
+.gemini/
+*IMPLEMENTATION_PROMPT.md
+*kaggle*.txt
+full set up code for kaggle.txt
+window opengen kaggle credentials update.txt
+IMPLEMENTATION_PROMPT.md
+COMPLETE_IMPLEMENTATION_PROMPT.md

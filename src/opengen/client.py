@@ -1,10 +1,20 @@
 """
 OpenGen Python SDK Client.
-Provides an isolated, thread-safe interface across all 4 generation engines:
+Provides an isolated, thread-safe interface across all 15 SDK namespaces:
 - client.documents
 - client.presentations
 - client.images
 - client.handwriting
+- client.motion
+- client.social
+- client.audio
+- client.ui
+- client.spreadsheets
+- client.brand_kits
+- client.critic
+- client.hardware
+- client.graph
+- client.search
 - client.jobs
 
 Every generation allocates its own isolated run directory under `output/<engine>/`,
@@ -18,31 +28,17 @@ import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Union, Tuple
+from typing import TYPE_CHECKING, Optional, List, Dict, Any, Union, Tuple
 
 from opengen.config import settings
-from opengen.domain.job import JobRecord, JobStatus
-from opengen.domain.document import TemplateProfile, MappingReport
-from opengen.domain.image import ImageRequest
-from opengen.domain.presentation import SlideSpec, PresentationDeckSpec
-from opengen.domain.handwriting import HandwritingProfile
-from opengen.domain.brand import BrandKitSpec
-from opengen.brand.store import brand_kit_store
-from opengen.brand.resolver import BrandKitTokenResolver
-from opengen.engines.document.engine import DocumentEngine
-from opengen.engines.document.template.profiler import TemplateProfiler
-from opengen.engines.document.reference.extractor import ReferenceExtractor
-from opengen.engines.document.mapping.mapper import IntelligentMapper
-from opengen.engines.document.regenerate import DocumentPartialRegenerator
-from opengen.engines.presentation.engine import PresentationEngine
-from opengen.engines.presentation.planner import PresentationPlanner
-from opengen.engines.image.engine import ImageEngine
-from opengen.engines.handwriting.engine import HandwritingEngine
-from opengen.engines.handwriting.ruler import RULED_PRESETS
-from opengen.engines.motion.engine import MotionEngine
-from opengen.providers.manager import ProviderManager
-from opengen.queue.job_store import JobStore, job_store
 from opengen.telemetry.cost_tracker import CostTracker
+
+if TYPE_CHECKING:
+    from opengen.domain.brand import BrandKitSpec
+    from opengen.domain.presentation import SlideSpec, PresentationDeckSpec
+    from opengen.providers.manager import ProviderManager
+    from opengen.queue.job_store import JobStore
+    from opengen.domain.job import JobRecord
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +58,8 @@ class DocumentResult:
     page_count: int = 1
     cost_usd: float = 0.0
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     @property
     def file_path(self) -> str:
@@ -75,6 +73,8 @@ class PresentationResult:
     slides: List[Dict[str, Any]] = field(default_factory=list)
     cost_usd: float = 0.0
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     @property
     def file_path(self) -> str:
@@ -90,6 +90,8 @@ class ImageResult:
     cost_usd: float = 0.0
     is_vector: bool = False
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     def save(self, destination: Union[str, Path]) -> str:
         dest = Path(destination)
@@ -108,6 +110,8 @@ class MotionResult:
     critic_violations: List[str] = field(default_factory=list)
     media_scanned: int = 0
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     def save(self, destination: Union[str, Path]) -> str:
         dest = Path(destination)
@@ -123,6 +127,8 @@ class HandwritingResult:
     transparent_mode: bool = True
     print_instructions: str = ""
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     def save(self, destination: Union[str, Path]) -> str:
         dest = Path(destination)
@@ -136,6 +142,8 @@ class AudioResult:
     file_path: str
     cost_usd: float = 0.0
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     def save(self, destination: Union[str, Path]) -> str:
         dest = Path(destination)
@@ -152,6 +160,8 @@ class UIResult:
     critic_violations: List[str] = field(default_factory=list)
     file_path: Optional[str] = None
     job_id: Optional[str] = None
+    is_fallback: bool = False
+    fallback_reason: Optional[str] = None
 
     def save(self, destination: Union[str, Path]) -> str:
         dest = Path(destination)
@@ -177,6 +187,12 @@ class DocumentsClient:
         jinja2_context: Optional[Dict[str, Any]] = None,
     ) -> DocumentResult:
         """Populates a Word or PDF template with factual data from reference documents."""
+        from opengen.domain.document import TemplateProfile, MappingReport
+        from opengen.engines.document.engine import DocumentEngine
+        from opengen.engines.document.template.profiler import TemplateProfiler
+        from opengen.engines.document.reference.extractor import ReferenceExtractor
+        from opengen.engines.document.mapping.mapper import IntelligentMapper
+
         tpl_path = Path(template)
         job_id, run_dir = settings.allocate_run_dir("documents")
         job_tracker = CostTracker()
@@ -246,8 +262,81 @@ class DocumentsClient:
             job_id=job_id,
         )
 
+    def create(
+        self,
+        title: str,
+        sections: Optional[List[Dict[str, Any]]] = None,
+        tables: Optional[List[Dict[str, Any]]] = None,
+        executive_summary: Optional[str] = None,
+        output_docx_path: Optional[Union[str, Path]] = None,
+        output_pdf_path: Optional[Union[str, Path]] = None,
+        brand_id: Optional[str] = None,
+        document_type: str = "report"
+    ) -> DocumentResult:
+        """Creates a complete professional document from outline, producing both DOCX and PDF."""
+        job_id, run_dir = settings.allocate_run_dir("documents")
+        target_docx = str(output_docx_path) if output_docx_path else str(run_dir / f"{title[:30].replace(' ', '_')}_{job_id}.docx")
+        target_pdf = str(output_pdf_path) if output_pdf_path else str(run_dir / f"{title[:30].replace(' ', '_')}_{job_id}.pdf")
+
+        is_fallback = False
+        fallback_reason: Optional[str] = None
+        if sections is None:
+            from opengen.engines.document.planner import DocumentPlanner
+            plan = DocumentPlanner.plan_report(title=title, document_type=document_type)
+            sections = plan.get("sections") or []
+            if executive_summary is None:
+                executive_summary = plan.get("executive_summary")
+            if tables is None:
+                tables = plan.get("tables") or []
+            is_fallback = bool(plan.get("is_fallback", False))
+            fallback_reason = plan.get("fallback_reason")
+
+        from opengen.engines.document.engine import DocumentEngine
+
+        res = DocumentEngine.create_report(
+            title=title,
+            sections=sections,
+            tables=tables,
+            executive_summary=executive_summary,
+            output_docx_path=target_docx,
+            output_pdf_path=target_pdf,
+            brand_id=brand_id,
+            document_type=document_type
+        )
+
+        page_count = 1
+        try:
+            import pymupdf
+            with pymupdf.open(res["pdf_path"]) as d:
+                page_count = len(d)
+        except Exception:
+            pass
+
+        artifacts = {"docx": res["docx_path"], "pdf": res["pdf_path"]}
+        telemetry = {"total_cost_usd": 0.0, "page_count": page_count}
+
+        self.parent._record_completed_job(
+            job_id=job_id,
+            engine="document",
+            run_dir=run_dir,
+            artifacts=artifacts,
+            telemetry=telemetry,
+        )
+
+        return DocumentResult(
+            docx_path=res["docx_path"],
+            pdf_path=res["pdf_path"],
+            page_count=page_count,
+            cost_usd=0.0,
+            job_id=job_id,
+            is_fallback=is_fallback,
+            fallback_reason=fallback_reason,
+        )
+
     def analyze_reference(self, file_path: Union[str, Path]) -> Dict[str, Any]:
         """Extracts factual knowledge and tables from reference file."""
+        from opengen.engines.document.reference.extractor import ReferenceExtractor
+
         job_tracker = CostTracker()
         job_provider = self.parent._make_provider_manager(job_tracker)
         info = ReferenceExtractor.extract_reference(str(file_path), provider_mgr=job_provider)
@@ -268,6 +357,8 @@ class DocumentsClient:
         output_path: Optional[Union[str, Path]] = None,
     ) -> str:
         """Regenerates a specific cell in a Word document cleanly without touching unrelated files."""
+        from opengen.engines.document.regenerate import DocumentPartialRegenerator
+
         if output_path:
             out = str(output_path)
         else:
@@ -289,6 +380,9 @@ class DocumentsClient:
         brand_id: Optional[str] = None,
     ) -> DocumentResult:
         """Compiles a Swiss Editorial document report (<50ms) using Typst."""
+        from opengen.brand.store import brand_kit_store
+        from opengen.engines.document.engine import DocumentEngine
+
         job_id, run_dir = settings.allocate_run_dir("documents")
         target_pdf = str(output_pdf_path) if output_pdf_path else str(run_dir / f"report_{job_id}.pdf")
 
@@ -325,6 +419,8 @@ class DocumentsClient:
         hero_ratio: float = 0.15
     ) -> DocumentResult:
         """Extracts products from reference PDF and compiles an 80/20 Swiss Typst catalog."""
+        from opengen.engines.document.engine import DocumentEngine
+
         job_id, run_dir = settings.allocate_run_dir("documents")
         out_pdf = str(output_pdf_path) if output_pdf_path else str(run_dir / f"typst_catalog_{job_id}.pdf")
         brand = self.parent.brand_kits.get(brand_id) if brand_id else None
@@ -362,6 +458,9 @@ class DocumentsClient:
         hero_ratio: float = 0.15
     ) -> DocumentResult:
         """Compiles an 80/20 Swiss Editorial product catalog (Hero Bento cards + Dot-Leader menus) via Typst."""
+        from opengen.brand.store import brand_kit_store
+        from opengen.engines.document.engine import DocumentEngine
+
         job_id, run_dir = settings.allocate_run_dir("documents")
         target_pdf = str(output_pdf_path) if output_pdf_path else str(run_dir / f"catalog_{job_id}.pdf")
 
@@ -400,6 +499,8 @@ class DocumentsClient:
         hero_ratio: float = 0.15
     ) -> DocumentResult:
         """Extracts products from reference PDF and compiles an 80/20 Swiss Typst catalog."""
+        from opengen.engines.document.engine import DocumentEngine
+
         job_id, run_dir = settings.allocate_run_dir("documents")
         out_pdf = str(output_pdf_path) if output_pdf_path else str(run_dir / f"typst_catalog_{job_id}.pdf")
         brand = self.parent.brand_kits.get(brand_id) if brand_id else None
@@ -445,6 +546,9 @@ class PresentationsClient:
         subgraph_context: Optional[str] = None,
     ) -> PresentationResult:
         """Generates a 100% native editable PowerPoint presentation inside an isolated run folder."""
+        from opengen.engines.presentation.engine import PresentationEngine
+        from opengen.engines.presentation.planner import PresentationPlanner
+
         job_id, run_dir = settings.allocate_run_dir("presentations")
         job_tracker = CostTracker()
         job_provider = self.parent._make_provider_manager(job_tracker)
@@ -497,11 +601,13 @@ class PresentationsClient:
         self,
         pptx_path: Union[str, Path],
         slide_index: int,
-        new_slide_spec: SlideSpec,
+        new_slide_spec: "SlideSpec",
         theme_name: str = "modern_corporate",
         output_path: Optional[Union[str, Path]] = None,
     ) -> str:
         """Regenerates a single slide in-place or into an isolated output path."""
+        from opengen.engines.presentation.engine import PresentationEngine
+
         engine = PresentationEngine()
         return engine.regenerate_slide(
             pptx_path=str(pptx_path),
@@ -520,6 +626,10 @@ class PresentationsClient:
         source_materials: Optional[str] = None,
     ) -> PresentationResult:
         """Generates an elite 12-column Bento Grid deck (both native PPTX and fluid HTML5)."""
+        from opengen.brand.store import brand_kit_store
+        from opengen.engines.presentation.engine import PresentationEngine
+        from opengen.engines.presentation.planner import PresentationPlanner
+
         job_id, run_dir = settings.allocate_run_dir("presentations")
         job_tracker = CostTracker()
         job_provider = self.parent._make_provider_manager(job_tracker)
@@ -573,8 +683,11 @@ class PresentationsClient:
         slide_count: int = 7,
         brand_id: Optional[str] = None,
         source_materials: Optional[str] = None
-    ) -> Tuple[PresentationDeckSpec, str]:
+    ) -> Tuple["PresentationDeckSpec", str]:
         """Plans and compiles a standard Marp/Slidev Markdown deck."""
+        from opengen.brand.store import brand_kit_store
+        from opengen.engines.presentation.engine import PresentationEngine
+
         job_id, run_dir = settings.allocate_run_dir("presentations")
         target_md = str(output_md_path) if output_md_path else str(run_dir / f"deck_{job_id}.md")
         brand = brand_kit_store.get_brand(brand_id) if brand_id else None
@@ -619,6 +732,9 @@ class ImagesClient:
         bypass_cache: bool = False,
     ) -> ImageResult:
         """Generates a raster (FLUX/DALL-E) or vector SVG (Recraft) asset into an isolated run directory."""
+        from opengen.domain.image import ImageRequest
+        from opengen.engines.image.engine import ImageEngine
+
         job_id, run_dir = settings.allocate_run_dir("images")
         engine = ImageEngine()
         req = ImageRequest(
@@ -653,6 +769,36 @@ class ImagesClient:
             cost_usd=resp.cost_usd,
             is_vector=resp.is_vector,
             job_id=job_id,
+            is_fallback=resp.is_fallback,
+            fallback_reason=resp.fallback_reason,
+        )
+
+    def edit(
+        self,
+        image_path: Union[str, Path],
+        instruction: str,
+        mask_path: Optional[Union[str, Path]] = None,
+        output_path: Optional[Union[str, Path]] = None,
+    ) -> ImageResult:
+        """Applies instruction-driven local image edits with optional mask compositing."""
+        from opengen.engines.image.engine import ImageEngine
+
+        job_id, run_dir = settings.allocate_run_dir("images")
+        target_png = str(output_path) if output_path else str(run_dir / f"edited_{job_id}.png")
+        engine = ImageEngine()
+        resp = engine.edit_image(
+            image_path=str(image_path),
+            instruction=instruction,
+            mask_path=str(mask_path) if mask_path else None,
+            output_path=target_png,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="image", run_dir=run_dir,
+            artifacts={"image": resp.file_path}, telemetry={"total_cost_usd": resp.cost_usd, "operation": "image_edit"},
+        )
+        return ImageResult(
+            file_path=resp.file_path, mime_type=resp.mime_type, width=resp.width,
+            height=resp.height, cost_usd=resp.cost_usd, is_vector=False, job_id=job_id,
         )
 
     def relight_product(
@@ -664,6 +810,8 @@ class ImagesClient:
         shadow_intensity: float = 0.65,
     ) -> ImageResult:
         """Synthesizes dual-pass physical contact shadow & directional cast shadow beneath product plate."""
+        from opengen.engines.image.engine import ImageEngine
+
         job_id, run_dir = settings.allocate_run_dir("images")
         target_jpg = str(output_path) if output_path else str(run_dir / f"relit_product_{job_id}.jpg")
 
@@ -708,6 +856,8 @@ class ImagesClient:
         output_path: Optional[Union[str, Path]] = None
     ) -> str:
         """Removes background from product/subject image, returning transparent RGBA PNG."""
+        from opengen.engines.image.engine import ImageEngine
+
         job_id, run_dir = settings.allocate_run_dir("images")
         target_png = str(output_path) if output_path else str(run_dir / f"isolated_{job_id}.png")
         engine = ImageEngine()
@@ -729,6 +879,8 @@ class ImagesClient:
         color_hex: str = "#38bdf8"
     ) -> str:
         """Traces contours and converts raster image into clean SVG."""
+        from opengen.engines.image.engine import ImageEngine
+
         job_id, run_dir = settings.allocate_run_dir("images")
         target_svg = str(output_path) if output_path else str(run_dir / f"vector_{job_id}.svg")
         engine = ImageEngine()
@@ -742,6 +894,28 @@ class ImagesClient:
             telemetry={"total_cost_usd": 0.0, "operation": "raster_to_svg"},
         )
         return out_file
+
+    def diagram(
+        self,
+        nodes: List[Dict[str, str]],
+        title: str = "System Architecture",
+        diagram_type: str = "flowchart",
+        design_world: str = "obsidian_fintech",
+        output_path: Optional[Union[str, Path]] = None,
+    ) -> str:
+        """Generates a brand-styled SVG diagram on pure CPU (0 tokens)."""
+        from opengen.engines.image.diagram_engine import DiagramEngine
+        job_id, run_dir = settings.allocate_run_dir("images")
+        target_svg = str(output_path) if output_path else str(run_dir / f"diagram_{job_id}.svg")
+        DiagramEngine.render_svg(
+            nodes=nodes, diagram_type=diagram_type, title=title,
+            design_world=design_world, output_svg_path=target_svg,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="image", run_dir=run_dir,
+            artifacts={"svg": target_svg}, telemetry={"total_cost_usd": 0.0, "operation": "diagram_svg"},
+        )
+        return target_svg
 
 
 class HandwritingClient:
@@ -760,6 +934,10 @@ class HandwritingClient:
         seed: Optional[int] = None,
     ) -> HandwritingResult:
         """Synthesizes realistic human handwriting into an isolated run folder."""
+        from opengen.domain.handwriting import HandwritingProfile
+        from opengen.engines.handwriting.engine import HandwritingEngine
+        from opengen.engines.handwriting.ruler import RULED_PRESETS
+
         job_id, run_dir = settings.allocate_run_dir("handwriting")
         target_pdf = str(output_pdf_path) if output_pdf_path else str(run_dir / f"handwriting_{job_id}.pdf")
         Path(target_pdf).parent.mkdir(parents=True, exist_ok=True)
@@ -807,12 +985,37 @@ class HandwritingClient:
             job_id=job_id,
         )
 
+    def render_whiteboard_mp4(
+        self,
+        lines: List[str],
+        output_mp4_path: Optional[Union[str, Path]] = None,
+        width: int = 1080,
+        height: int = 1920,
+        fps: int = 24,
+    ) -> str:
+        """Renders progressive handwritten stroke animation as an MP4 whiteboard video."""
+        from opengen.engines.handwriting.whiteboard_animator import WhiteboardStrokeAnimator
+        job_id, run_dir = settings.allocate_run_dir("handwriting")
+        target_mp4 = str(output_mp4_path) if output_mp4_path else str(run_dir / f"whiteboard_{job_id}.mp4")
+        out_p = WhiteboardStrokeAnimator.render_mp4(
+            lines=lines, output_mp4_path=target_mp4, width=width, height=height, fps=fps,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="handwriting", run_dir=run_dir,
+            artifacts={"mp4": out_p}, telemetry={"total_cost_usd": 0.0, "operation": "whiteboard_mp4"},
+        )
+        return out_p
+
 
 class MotionClient:
     """SDK client for Engine 5: Motion Graphics Studio."""
 
     def __init__(self, parent: "OpenGenClient"):
         self.parent = parent
+
+    def _make_engine(self, provider_mgr: Any = None):
+        from opengen.engines.motion.engine import MotionEngine
+        return MotionEngine(provider_mgr=provider_mgr)
 
     def create_ad(
         self,
@@ -832,7 +1035,7 @@ class MotionClient:
         target_mp4 = str(output_mp4_path) if output_mp4_path else str(run_dir / f"ad_{job_id}.mp4")
 
         brand = self.parent.brand_kits.get(brand_id) if brand_id else None
-        engine = MotionEngine(provider_mgr=job_provider)
+        engine = self._make_engine(provider_mgr=job_provider)
 
         res = engine.generate_ad_video(
             brief=brief,
@@ -874,7 +1077,7 @@ class MotionClient:
         """Dynamically reframes landscape video to 9:16 vertical using LERP tracking."""
         job_id, run_dir = settings.allocate_run_dir("motion")
         target_mp4 = str(output_video_path) if output_video_path else str(run_dir / f"reframed_{job_id}.mp4")
-        engine = MotionEngine()
+        engine = self._make_engine()
         return engine.reframe_footage(
             input_video_path=str(input_video_path),
             output_video_path=target_mp4,
@@ -883,7 +1086,7 @@ class MotionClient:
 
     def audit(self, footage_path: Union[str, Path]) -> Dict[str, Any]:
         """Audits video footage for high-saliency hooks and pacing dead-zones."""
-        engine = MotionEngine()
+        engine = self._make_engine()
         report = engine.auditor.audit_footage(str(footage_path))
         return report.model_dump()
 
@@ -913,7 +1116,7 @@ class MotionClient:
             aspect_ratio=aspect_ratio
         )
 
-        engine = MotionEngine()
+        engine = self._make_engine()
         audit_res = engine.critic.audit_ad_timeline(ir)
         if not audit_res["passed"]:
             ir = engine.critic.auto_correct_timeline(ir, audit_res)
@@ -957,7 +1160,7 @@ class MotionClient:
         target_mp4 = str(output_mp4_path) if output_mp4_path else str(run_dir / f"folder_ad_{job_id}.mp4")
 
         brand = self.parent.brand_kits.get(brand_id) if brand_id else None
-        engine = MotionEngine()
+        engine = self._make_engine()
 
         res = engine.generate_ad_from_folder(
             folder_path=folder_path,
@@ -1005,7 +1208,7 @@ class MotionClient:
         """Removes dead air (>0.35s) and injects alternating 1.0x <-> 1.25x punch-ins."""
         job_id, run_dir = settings.allocate_run_dir("motion")
         target_mp4 = str(output_video_path) if output_video_path else str(run_dir / f"jumpcut_{job_id}.mp4")
-        engine = MotionEngine()
+        engine = self._make_engine()
         out_file = engine.jump_cut_talking_head(
             input_video=str(input_video_path),
             output_video=target_mp4,
@@ -1031,7 +1234,7 @@ class MotionClient:
         """Assembles 2 to 4 video clips into an animated Bento Box mosaic."""
         job_id, run_dir = settings.allocate_run_dir("motion")
         target_mp4 = str(output_video_path) if output_video_path else str(run_dir / f"collage_{job_id}.mp4")
-        engine = MotionEngine()
+        engine = self._make_engine()
         out_file = engine.create_bento_mosaic(
             clips=[str(c) for c in clips],
             output_video=target_mp4,
@@ -1053,7 +1256,7 @@ class MotionClient:
         output_edl_path: Optional[Union[str, Path]] = None
     ) -> str:
         """Exports an OpenGen IR timeline into CMX 3600 EDL for DaVinci Resolve."""
-        engine = MotionEngine()
+        engine = self._make_engine()
         return engine.export_timeline_edl(
             project_ir=project_ir,
             output_edl_path=str(output_edl_path) if output_edl_path else None
@@ -1065,10 +1268,112 @@ class MotionClient:
         output_fcpxml_path: Optional[Union[str, Path]] = None
     ) -> str:
         """Exports an OpenGen IR timeline into Apple FCPXML v1.9."""
-        engine = MotionEngine()
+        engine = self._make_engine()
         return engine.export_timeline_fcpxml(
             project_ir=project_ir,
             output_fcpxml_path=str(output_fcpxml_path) if output_fcpxml_path else None
+        )
+
+    def export_editable_bundle(
+        self,
+        project_ir: Dict[str, Any],
+        output_dir: Optional[Union[str, Path]] = None,
+        video_path: Optional[Union[str, Path]] = None,
+        voiceover_path: Optional[Union[str, Path]] = None,
+        music_path: Optional[Union[str, Path]] = None,
+        sfx_paths: Optional[List[Union[str, Path]]] = None,
+    ) -> Dict[str, Any]:
+        """Exports a complete human-editable NLE bundle (EDL + FCPXML + isolated media stems + manifest)."""
+        job_id, run_dir = settings.allocate_run_dir("motion_bundle")
+        bundle_dir = Path(output_dir).resolve() if output_dir else run_dir
+        stems_dir = bundle_dir / "stems"
+        stems_dir.mkdir(parents=True, exist_ok=True)
+
+        edl_target = bundle_dir / "timeline.edl"
+        fcpxml_target = bundle_dir / "timeline.fcpxml"
+        edl_out = self.export_edl(project_ir, output_edl_path=edl_target)
+        if not edl_target.exists():
+            edl_target.write_text(edl_out, encoding="utf-8")
+        fcpxml_out = self.export_fcpxml(project_ir, output_fcpxml_path=fcpxml_target)
+        if not fcpxml_target.exists():
+            fcpxml_target.write_text(fcpxml_out, encoding="utf-8")
+        edl_path = str(edl_target)
+        fcpxml_path = str(fcpxml_target)
+        copied_stems: Dict[str, Any] = {}
+        for role, src_p in (("video", video_path), ("voiceover", voiceover_path), ("music", music_path)):
+            if src_p and Path(src_p).exists():
+                dest = stems_dir / f"{role}{Path(src_p).suffix}"
+                shutil.copy2(str(src_p), str(dest))
+                copied_stems[role] = str(dest)
+        sfx_list: List[str] = []
+        for idx, sp in enumerate(sfx_paths or []):
+            if sp and Path(sp).exists():
+                dest = stems_dir / f"sfx_{idx + 1}{Path(sp).suffix}"
+                shutil.copy2(str(sp), str(dest))
+                sfx_list.append(str(dest))
+        if sfx_list:
+            copied_stems["sfx"] = sfx_list
+
+        manifest = {
+            "job_id": job_id,
+            "edl_path": edl_path,
+            "fcpxml_path": fcpxml_path,
+            "stems_dir": str(stems_dir),
+            "stems": copied_stems,
+            "scenes_count": len(project_ir.get("scenes", [])),
+        }
+        manifest_path = bundle_dir / "bundle_manifest.json"
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        return {**manifest, "manifest_path": str(manifest_path)}
+
+    def generate_explainer(
+        self,
+        title: str,
+        body: str,
+        engine_target: str = "manim",
+        output_dir: Optional[Union[str, Path]] = None,
+        accent_hex: str = "#38bdf8",
+    ) -> Dict[str, Any]:
+        """Generates a Manim (.py) or MotionCanvas (.tsx) explainer script and renders if installed."""
+        engine = self._make_engine()
+        return engine.generate_explainer(
+            title=title,
+            body=body,
+            engine_target=engine_target,
+            output_dir=str(output_dir) if output_dir else None,
+            accent_hex=accent_hex,
+        )
+
+    def generate_video(
+        self,
+        prompt: str,
+        duration: float = 5.0,
+        aspect_ratio: str = "9:16",
+        image_path: Optional[Union[str, Path]] = None,
+        output_mp4_path: Optional[Union[str, Path]] = None,
+    ) -> MotionResult:
+        """Capability-gated Text-to-Video / Image-to-Video generation with kinetic fallback."""
+        from opengen.engines.motion.video_gen import GenerativeVideoAdapter
+
+        job_id, run_dir = settings.allocate_run_dir("motion")
+        res = GenerativeVideoAdapter.generate_video(
+            prompt=prompt,
+            duration=duration,
+            aspect_ratio=aspect_ratio,
+            image_path=str(image_path) if image_path else None,
+            output_mp4_path=str(output_mp4_path) if output_mp4_path else str(run_dir / f"t2v_{job_id}.mp4"),
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="motion", run_dir=run_dir,
+            artifacts={"mp4": res["file_path"]}, telemetry={"total_cost_usd": 0.0, "backend": res["backend"]},
+        )
+        return MotionResult(
+            file_path=res["file_path"],
+            duration=duration,
+            aspect_ratio=aspect_ratio,
+            job_id=job_id,
+            is_fallback=bool(res.get("is_fallback", False)),
+            fallback_reason=res.get("fallback_reason"),
         )
 
 
@@ -1084,7 +1389,8 @@ class AudioClient:
         voice: str = "narrator",
         output_path: Optional[Union[str, Path]] = None,
         apply_dsp_mastering: bool = True,
-        style: str = "conversational"
+        style: str = "conversational",
+        audio_prompt_path: Optional[Union[str, Path]] = None,
     ) -> AudioResult:
         job_id, run_dir = settings.allocate_run_dir("audio")
         job_tracker = CostTracker()
@@ -1096,7 +1402,8 @@ class AudioClient:
             voice=voice,
             output_path=target_file,
             apply_dsp_mastering=apply_dsp_mastering,
-            style=style
+            style=style,
+            audio_prompt_path=str(audio_prompt_path) if audio_prompt_path else None,
         )
 
         telemetry = job_tracker.get_aggregate_cost()
@@ -1112,6 +1419,35 @@ class AudioClient:
             file_path=res_file,
             cost_usd=telemetry.get("total_cost_usd", 0.0),
             job_id=job_id,
+            is_fallback=AudioEngine.last_is_fallback,
+            fallback_reason=AudioEngine.last_fallback_reason,
+        )
+
+    def generate_music(
+        self,
+        prompt: str,
+        duration: float = 8.0,
+        mood: str = "ambient",
+        output_path: Optional[Union[str, Path]] = None,
+    ) -> AudioResult:
+        """Generates a music track via MusicGen (GPU) or NumPy ambient harmonic synth."""
+        from opengen.engines.audio.music_gen import GenerativeMusicAdapter
+
+        job_id, run_dir = settings.allocate_run_dir("audio")
+        target = str(output_path) if output_path else str(run_dir / f"music_{job_id}.mp3")
+        res = GenerativeMusicAdapter.generate_music(
+            prompt=prompt, duration=duration, mood=mood, output_path=target,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="audio", run_dir=run_dir,
+            artifacts={"audio": res["file_path"]}, telemetry={"total_cost_usd": 0.0, "operation": "music_gen"},
+        )
+        return AudioResult(
+            file_path=res["file_path"],
+            cost_usd=0.0,
+            job_id=job_id,
+            is_fallback=bool(res.get("is_fallback", False)),
+            fallback_reason=res.get("fallback_reason"),
         )
 
 
@@ -1168,6 +1504,42 @@ class UIClient:
         from opengen.creative.quality_gate import CreativeCriticGate
         return CreativeCriticGate.audit_ui(code_or_spec)
 
+    def generate_page(
+        self,
+        prompt: str,
+        design_world: str = "obsidian_fintech",
+        framework: str = "html_tailwind",
+        brand_id: Optional[str] = None,
+        output_path: Optional[Union[str, Path]] = None,
+    ) -> UIResult:
+        """Generates a full accessible Tailwind/HTML page with CriticGate auto-heal."""
+        from opengen.engines.ui.engine import UIEngine
+
+        job_id, run_dir = settings.allocate_run_dir("ui")
+        target_file = str(output_path) if output_path else str(run_dir / f"page_{job_id}.html")
+        brand = self.parent.brand_kits.get(brand_id) if brand_id else None
+        res = UIEngine.generate_page(
+            prompt=prompt,
+            design_world=design_world,
+            framework=framework,
+            brand=brand,
+            output_html_path=target_file,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="ui", run_dir=run_dir,
+            artifacts={"html": target_file}, telemetry={"total_cost_usd": 0.0, "critic_score": res["critic_score"]},
+        )
+        return UIResult(
+            code=res["code"],
+            is_valid=res["is_valid"],
+            critic_score=res["critic_score"],
+            critic_violations=res["critic_violations"],
+            file_path=target_file,
+            job_id=job_id,
+            is_fallback=bool(res.get("is_fallback", False)),
+            fallback_reason=res.get("fallback_reason"),
+        )
+
 
 class JobsClient:
     """SDK client for persisted job lookup and isolated per-job cost accounting."""
@@ -1175,8 +1547,9 @@ class JobsClient:
     def __init__(self, parent: "OpenGenClient"):
         self.parent = parent
 
-    def get(self, job_id: str) -> Optional[JobRecord]:
+    def get(self, job_id: str) -> Optional["JobRecord"]:
         """Retrieves job state from the persistent JobStore."""
+        from opengen.domain.job import JobRecord, JobStatus
         record = self.parent.job_store.get_job(job_id)
         if record is not None:
             return record
@@ -1198,6 +1571,36 @@ class JobsClient:
             return {"total_cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0}
         return self.parent.session_cost_tracker.get_aggregate_cost()
 
+    def feedback(
+        self,
+        job_id: str,
+        rating: float,
+        accepted: bool = True,
+        notes: Optional[str] = None,
+        engine: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Records explicit CSAT rating (1..5 or 0..100) for a completed job into the anti-bias harness ledger."""
+        from opengen.creative.universal_harness import UniversalQualityHarness
+        rec = self.parent.job_store.get_job(job_id)
+        target_engine = engine or (rec.engine if rec else "document")
+        config_id = str((rec.metadata or {}).get("strategy", "default")) if rec else "default"
+        harness = UniversalQualityHarness()
+        res = harness.record_feedback(
+            job_id=job_id,
+            engine=target_engine,
+            rating=rating,
+            accepted=accepted,
+            notes=notes,
+            config_id=config_id,
+        )
+        if rec is not None:
+            rec.metadata = {**(rec.metadata or {}), "csat_feedback": res}
+            try:
+                self.parent.job_store.save_job(rec)
+            except Exception:
+                pass
+        return res
+
 
 class BrandKitsClient:
     """SDK client for Cross-Studio Brand Kits and Unified Design Tokens."""
@@ -1205,16 +1608,19 @@ class BrandKitsClient:
     def __init__(self, parent: "OpenGenClient"):
         self.parent = parent
 
-    def register(self, brand: BrandKitSpec) -> BrandKitSpec:
+    def register(self, brand: "BrandKitSpec") -> "BrandKitSpec":
         """Registers a new brand kit in the local repository."""
+        from opengen.brand.store import brand_kit_store
         return brand_kit_store.save_brand(brand)
 
-    def get(self, brand_id: str) -> Optional[BrandKitSpec]:
+    def get(self, brand_id: str) -> Optional["BrandKitSpec"]:
         """Retrieves a registered brand kit."""
+        from opengen.brand.store import brand_kit_store
         return brand_kit_store.get_brand(brand_id)
 
-    def list(self) -> List[BrandKitSpec]:
+    def list(self) -> List["BrandKitSpec"]:
         """Lists all registered brand kits."""
+        from opengen.brand.store import brand_kit_store
         return brand_kit_store.list_brands()
 
 
@@ -1251,6 +1657,11 @@ class HardwareClient:
         from opengen.hardware.governor import hardware_governor
         hardware_governor.refresh()
 
+    def get_capabilities(self, refresh: bool = False) -> Dict[str, Any]:
+        """Returns live device + runtime compatibility matrix."""
+        from opengen.hardware.governor import hardware_governor
+        return hardware_governor.get_capabilities(refresh=refresh)
+
 
 class GraphClient:
     """SDK client for the Graphify Knowledge Graph Subsystem.
@@ -1260,8 +1671,14 @@ class GraphClient:
 
     def __init__(self, parent: "OpenGenClient"):
         self.parent = parent
-        from opengen.graph import graph_store
-        self.store = graph_store
+        self._store = None
+
+    @property
+    def store(self):
+        if self._store is None:
+            from opengen.graph import graph_store
+            self._store = graph_store
+        return self._store
 
     def get(self, doc_hash: str) -> Optional[Any]:
         """Loads a stored KnowledgeGraph for the specified document hash."""
@@ -1315,6 +1732,241 @@ class GraphClient:
         return SubgraphPruner.calculate_token_savings(sub, raw_text)
 
 
+class SearchClient:
+    """SDK client for OpenGen Autonomous Web Grounding & Live Search."""
+
+    def __init__(self, parent: "OpenGenClient"):
+        self.parent = parent
+
+    def search(
+        self,
+        query: str,
+        num_results: int = 5,
+        search_type: str = "general",
+        target_site: Optional[str] = None,
+        bypass_cache: bool = False
+    ) -> List[Any]:
+        """Queries live internet with L2 caching and multi-tier provider fallback."""
+        from opengen.search.retriever import live_web_retriever
+        return live_web_retriever.search(
+            query=query,
+            num_results=num_results,
+            search_type=search_type,
+            target_site=target_site,
+            bypass_cache=bypass_cache
+        )
+
+    def ground(
+        self,
+        topic: str,
+        engine_target: str = "general",
+        num_results: int = 4
+    ) -> Any:
+        """Conducts deep autonomous web research and returns a structured WebGroundingReport."""
+        from opengen.search.retriever import live_web_retriever
+        return live_web_retriever.ground_topic(
+            topic=topic,
+            engine_target=engine_target,
+            num_results=num_results
+        )
+
+
+class SocialClient:
+    """SDK client for Engine 6: Social Media & Viral Reels Studio."""
+
+    def __init__(self, parent: "OpenGenClient"):
+        self.parent = parent
+        self._social_engine = None
+
+    @property
+    def _engine(self):
+        if self._social_engine is None:
+            from opengen.engines.social.engine import SocialMediaEngine
+            self._social_engine = SocialMediaEngine()
+        return self._social_engine
+
+    def generate_batch(
+        self,
+        content_dir: str = "content",
+        music_dir: str = "music",
+        staging_dir: str = "output/staged_reels",
+        count: int = 10,
+        template: str = "tweet_aura",
+        character_names: Optional[List[str]] = None,
+        duration: float = 29.7
+    ) -> Dict[str, Any]:
+        """Generates a batch of staged reels with thumbnails, manifest, and 2x2 effort map."""
+        return self._engine.generate_batch(
+            content_dir=content_dir,
+            music_dir=music_dir,
+            staging_dir=staging_dir,
+            count=count,
+            template=template,
+            character_names=character_names,
+            duration=duration
+        )
+
+    def review(self, manifest_path: str = "output/staged_reels/batch_manifest.json") -> List[Dict[str, Any]]:
+        """Retrieves summary of all staged reels with clickable URLs and statuses."""
+        return self._engine.review_manifest(manifest_path=manifest_path)
+
+    def approve(
+        self,
+        reel_ids: Optional[List[str]] = None,
+        manifest_path: str = "output/staged_reels/batch_manifest.json"
+    ) -> List[str]:
+        """Marks specified or all reels as APPROVED."""
+        return self._engine.approve_reels(reel_ids=reel_ids, manifest_path=manifest_path)
+
+    def publish(
+        self,
+        manifest_path: str = "output/staged_reels/batch_manifest.json",
+        publisher: str = "postiz"
+    ) -> Dict[str, Any]:
+        """Publishes only APPROVED reels to social platforms."""
+        return self._engine.publish_approved(manifest_path=manifest_path, publisher=publisher)
+
+    def create_carousel(
+        self,
+        topic: str,
+        num_slides: int = 5,
+        aspect_ratio: str = "4:5",
+        author_handle: str = "@opengen",
+        output_dir: Optional[Union[str, Path]] = None,
+        generate_pdf: bool = True,
+    ) -> Dict[str, Any]:
+        """Renders multi-slide PNG carousel cards and compiles a LinkedIn PDF deck."""
+        from opengen.engines.social.carousel import CarouselAspectRatio, CarouselBuilder
+
+        ar = CarouselAspectRatio.SQUARE_1_1 if aspect_ratio == "1:1" else CarouselAspectRatio.PORTRAIT_4_5
+        proj = CarouselBuilder.create_project_outline(
+            topic=topic, num_slides=num_slides, aspect_ratio=ar, author_handle=author_handle,
+        )
+        return CarouselBuilder.render_carousel_deck(
+            project=proj,
+            output_dir=str(output_dir) if output_dir else None,
+            generate_pdf=generate_pdf,
+        )
+
+    def create_thumbnail(
+        self,
+        title_hook: str,
+        subtitle_text: Optional[str] = None,
+        badge_text: Optional[str] = "MUST WATCH",
+        format_type: str = "9:16",
+        video_path: Optional[Union[str, Path]] = None,
+        background_image_path: Optional[Union[str, Path]] = None,
+        output_png_path: Optional[Union[str, Path]] = None,
+    ) -> str:
+        """Composites a high-CTR social cover / YouTube thumbnail."""
+        from opengen.engines.social.thumbnails import ThumbnailFormat, ThumbnailGenerator, ThumbnailSpec
+
+        fmt_map = {"9:16": ThumbnailFormat.REEL_COVER_9_16, "16:9": ThumbnailFormat.YOUTUBE_THUMB_16_9, "4:5": ThumbnailFormat.FEED_POST_4_5}
+        spec = ThumbnailSpec(
+            video_path=str(video_path) if video_path else None,
+            background_image_path=str(background_image_path) if background_image_path else None,
+            title_hook=title_hook,
+            subtitle_text=subtitle_text,
+            badge_text=badge_text,
+            format_type=fmt_map.get(format_type, ThumbnailFormat.REEL_COVER_9_16),
+            output_png_path=str(output_png_path) if output_png_path else None,
+        )
+        return ThumbnailGenerator.generate_thumbnail(spec)
+
+    def audit_thumbnail(self, image_path: Union[str, Path], text_zone: str = "right") -> Dict[str, Any]:
+        """Runs sharpness, text-zone luminance, edge clutter, and dHash dedup checks."""
+        from dataclasses import asdict
+        from opengen.engines.social.thumbnails import ThumbnailSelfImprovingHarness
+
+        audit = ThumbnailSelfImprovingHarness().audit_thumbnail_art(str(image_path), text_zone=text_zone)
+        return asdict(audit)
+
+    def create_meme(
+        self,
+        caption: str,
+        output_path: Optional[Union[str, Path]] = None,
+        archetype_id: Optional[str] = None,
+        card_theme: str = "dark",
+    ) -> str:
+        """Generates a safe-zone vertical meme plate using transcript-matched archetypes."""
+        from opengen.engines.social.meme_generator import MemeArchetypeCatalog, MemePlateGenerator
+
+        arc = archetype_id or (MemeArchetypeCatalog.match_transcript_text(caption) or {}).get("archetype_id", "wait_what")
+        _, run_dir = settings.allocate_run_dir("social_meme")
+        out_p = str(output_path or (run_dir / "meme_plate.png"))
+        return MemePlateGenerator.create_meme_card(
+            caption_text=caption, output_path=out_p, archetype_id=arc, card_theme=card_theme,
+        )
+
+    def anime_framed_reel(
+        self,
+        source_clip_path: Union[str, Path],
+        output_mp4_path: Optional[Union[str, Path]] = None,
+        hook_lines: Optional[List[List[Tuple[str, str]]]] = None,
+        dialogue_subtitle: Optional[str] = None,
+        duration: float = 10.0,
+    ) -> Dict[str, Any]:
+        """Composites a vertical 1080x1920 Anime Framed rounded-card reel with multi-color hook."""
+        from opengen.engines.social.anime_framed import AnimeFramedCompositor
+        _, run_dir = settings.allocate_run_dir("social_anime")
+        out_mp4 = str(output_mp4_path or (run_dir / "anime_framed.mp4"))
+        return AnimeFramedCompositor.composite_anime_reel(
+            source_clip_path=str(source_clip_path),
+            output_mp4_path=out_mp4,
+            hook_lines=hook_lines,
+            dialogue_subtitle=dialogue_subtitle,
+            duration=duration,
+        )
+
+    def generate_dm_funnel(
+        self,
+        topic: str,
+        custom_keyword: Optional[str] = None,
+        custom_asset: Optional[str] = None,
+        free_delivery: bool = True,
+    ) -> Dict[str, Any]:
+        """Generates a synchronized spoken CTA, visual pill overlay box, caption, and ManyChat trigger."""
+        from dataclasses import asdict
+        from opengen.engines.social.dm_funnel import DMFunnelGenerator
+        pkg = DMFunnelGenerator().generate(
+            topic=topic, custom_keyword=custom_keyword, custom_asset=custom_asset, free_delivery=free_delivery
+        )
+        return asdict(pkg)
+
+    def validate_youtube_video(self, video_path: Union[str, Path]) -> Dict[str, Any]:
+        """Probes MP4 stream metadata via ffprobe before YouTube Shorts upload."""
+        from opengen.engines.social.youtube import YouTubeShortsPublisher
+        return YouTubeShortsPublisher.probe_video_quality(str(video_path))
+
+
+class SpreadsheetsClient:
+    """SDK client for Workbook / Spreadsheet Studio (.xlsx / .csv)."""
+
+    def __init__(self, parent: "OpenGenClient"):
+        self.parent = parent
+
+    def create(
+        self,
+        title: str,
+        sheets: List[Dict[str, Any]],
+        output_path: Optional[Union[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """Builds a multi-sheet .xlsx workbook (or .csv fallback when openpyxl is absent)."""
+        from opengen.engines.spreadsheet.engine import SpreadsheetEngine
+
+        job_id, run_dir = settings.allocate_run_dir("spreadsheets")
+        res = SpreadsheetEngine.create_workbook(
+            title=title,
+            sheets=sheets,
+            output_path=str(output_path) if output_path else None,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id, engine="spreadsheet", run_dir=run_dir,
+            artifacts={res["format"]: res["file_path"]}, telemetry={"total_cost_usd": 0.0, "sheet_count": res["sheet_count"]},
+        )
+        return {"job_id": job_id, **res}
+
+
 class OpenGenClient:
     """
     Main entry point for the OpenGen Python SDK.
@@ -1325,11 +1977,15 @@ class OpenGenClient:
         self,
         api_key: Optional[str] = None,
         default_model: Optional[str] = None,
-        store: Optional[JobStore] = None,
+        store: Optional["JobStore"] = None,
     ):
         self.api_key = api_key
         self.default_model = default_model
-        self.job_store = store or job_store
+        if store is not None:
+            self.job_store = store
+        else:
+            from opengen.queue.job_store import job_store
+            self.job_store = job_store
         self.session_cost_tracker = CostTracker()
 
         self.documents = DocumentsClient(self)
@@ -1337,6 +1993,7 @@ class OpenGenClient:
         self.images = ImagesClient(self)
         self.handwriting = HandwritingClient(self)
         self.motion = MotionClient(self)
+        self.social = SocialClient(self)
         self.audio = AudioClient(self)
         self.ui = UIClient(self)
         self.jobs = JobsClient(self)
@@ -1344,9 +2001,12 @@ class OpenGenClient:
         self.critic = CriticClient(self)
         self.hardware = HardwareClient(self)
         self.graph = GraphClient(self)
+        self.search = SearchClient(self)
+        self.spreadsheets = SpreadsheetsClient(self)
 
-    def _make_provider_manager(self, job_tracker: CostTracker) -> ProviderManager:
+    def _make_provider_manager(self, job_tracker: CostTracker) -> "ProviderManager":
         """Creates an isolated ProviderManager scoped to a single job."""
+        from opengen.providers.manager import ProviderManager
         return ProviderManager(
             default_model=self.default_model,
             api_key=self.api_key,
@@ -1361,6 +2021,7 @@ class OpenGenClient:
         artifacts: Dict[str, str],
         telemetry: Dict[str, Any],
     ):
+        from opengen.domain.job import JobRecord, JobStatus
         # Update client session telemetry safely without touching global process state
         if telemetry:
             self.session_cost_tracker.report.input_tokens += int(telemetry.get("input_tokens", 0))

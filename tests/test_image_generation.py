@@ -69,3 +69,36 @@ def test_image_engine_generate_and_cache(tmp_path):
     res2 = engine.generate_image(req, output_dir=tmp_path)
     assert res2.provider_used == "cache"
     assert res2.cost_usd == 0.0
+
+
+def test_modality_guard_intercepts_llm_model_in_image_engine(tmp_path):
+    """Verifies that passing a text LLM identifier (7b/13b/Qwen/Llama) to the image engine is intercepted gracefully."""
+    engine = ImageEngine()
+    req = ImageRequest(
+        prompt="an anime female character",
+        output_format="svg",
+        style="vector",
+        provider_preference="huihui_ai/qwen2.5-abliterate:7b-instruct"
+    )
+    # The modality guard should sanitize the provider_preference to recraft/flux instead of failing
+    res = engine.generate_image(req, output_dir=tmp_path)
+    assert Path(res.file_path).exists()
+    assert res.is_vector is True
+
+
+def test_mcp_experimental_image_generate_with_hallucinated_models():
+    """Verifies that MCP tool accepts experimental_image_generate and hallucinated model/image kwargs."""
+    from opengen.mcp.server import MCP_TOOLS, tool_generate_image
+    assert "experimental_image_generate" in MCP_TOOLS
+    assert MCP_TOOLS["experimental_image_generate"] == tool_generate_image
+
+    # Simulate the exact call from the transcript
+    res = tool_generate_image(
+        prompt="an anime female character",
+        style="vector",
+        model="huihui_ai/qwen2.5-abliterate:13b",
+        images=[]
+    )
+    assert "image_uri" in res
+    assert Path(res["image_uri"]).exists()
+
