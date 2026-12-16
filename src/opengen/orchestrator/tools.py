@@ -41,6 +41,10 @@ ENGINE_TOOLS: List[Dict[str, Any]] = [
                     "page_target": {
                         "type": "integer",
                         "description": "Target page length, e.g. 2 for a two-page report"
+                    },
+                    "enable_web_grounding": {
+                        "type": "boolean",
+                        "description": "Auto-enrich report with web search and Knowledge Graph RAG"
                     }
                 },
                 "required": ["topic"]
@@ -73,6 +77,10 @@ ENGINE_TOOLS: List[Dict[str, Any]] = [
                     "source_materials": {
                         "type": "string",
                         "description": "Optional background notes, bullet points, or reference text"
+                    },
+                    "enable_web_grounding": {
+                        "type": "boolean",
+                        "description": "Auto-enrich slides with web search and Knowledge Graph RAG"
                     }
                 },
                 "required": ["topic"]

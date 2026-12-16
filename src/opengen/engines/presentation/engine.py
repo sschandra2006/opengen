@@ -29,7 +29,8 @@ class PresentationEngine:
         slide_count: int = 8,
         theme_name: str = "modern_corporate",
         source_materials: Optional[str] = None,
-        subgraph_context: Optional[str] = None
+        subgraph_context: Optional[str] = None,
+        enable_web_grounding: Optional[bool] = None,
     ) -> PresentationDeckSpec:
         """Plans and builds a 100% native editable PowerPoint presentation."""
         deck_spec = self.planner.plan_deck(
@@ -37,7 +38,8 @@ class PresentationEngine:
             slide_count=slide_count,
             theme_name=theme_name,
             source_materials=source_materials,
-            subgraph_context=subgraph_context
+            subgraph_context=subgraph_context,
+            enable_web_grounding=enable_web_grounding,
         )
 
         PresentationBuilder.build_deck(

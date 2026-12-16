@@ -43,6 +43,44 @@ class DiagramEngine:
         return coords, max(600, pad_x * 2 + cols * bw + (cols - 1) * gx), top_y + rows * bh + (rows - 1) * gy + 44
 
     @classmethod
+    def _try_compile_d2(
+        cls,
+        items: List[Dict[str, str]],
+        diagram_type: str,
+        title: str,
+        output_svg_path: Optional[str],
+    ) -> Optional[str]:
+        """Optional Terrastruct D2 compiler path when `d2` CLI binary is installed."""
+        import subprocess
+        import tempfile
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+
+        d2_bin = ToolchainBootstrapper.resolve_binary("d2")
+        if not d2_bin:
+            return None
+        lines = [f"direction: {'down' if diagram_type == 'roadmap' else 'right'}", f'title: "{title}"']
+        for idx, item in enumerate(items):
+            lbl = str(item.get("label", f"Step {idx + 1}")).replace('"', "'")
+            sub = str(item.get("sub", "")).replace('"', "'")[:60]
+            text = f"{lbl}\\n{sub}" if sub else lbl
+            lines.append(f'n{idx}: "{text}"')
+        if diagram_type != "comparison":
+            for idx in range(len(items) - 1):
+                lines.append(f"n{idx} -> n{idx + 1}")
+        try:
+            with tempfile.TemporaryDirectory(prefix="opengen_d2_") as tmp_dir:
+                in_path = Path(tmp_dir) / "diagram.d2"
+                out_path = Path(output_svg_path).resolve() if output_svg_path else (Path(tmp_dir) / "diagram.svg")
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                in_path.write_text("\n".join(lines), encoding="utf-8")
+                res = subprocess.run([d2_bin, str(in_path), str(out_path)], capture_output=True, text=True, timeout=15)
+                if res.returncode == 0 and out_path.exists():
+                    return out_path.read_text(encoding="utf-8")
+        except Exception:
+            return None
+        return None
+
+    @classmethod
     def render_svg(
         cls,
         nodes: List[Dict[str, str]],
@@ -51,8 +89,11 @@ class DiagramEngine:
         design_world: str = "obsidian_fintech",
         output_svg_path: Optional[str] = None,
     ) -> str:
-        pal = get_design_world(design_world)
         items = nodes or [{"label": "Input", "sub": "Raw Data"}, {"label": "Process", "sub": "Compiler"}, {"label": "Output", "sub": "Artifact"}]
+        d2_svg = cls._try_compile_d2(items, diagram_type, title, output_svg_path)
+        if d2_svg:
+            return d2_svg
+        pal = get_design_world(design_world)
         coords, width, height = cls._layout_nodes(items, diagram_type)
         parts = [
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',

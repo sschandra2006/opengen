@@ -17,6 +17,7 @@ class DocumentToolArgs(BaseModel):
     sections: Optional[List[DocumentSectionArg]] = Field(None, description="Structured document sections")
     format: str = Field("both", description="Output format: 'pdf', 'docx', or 'both'")
     page_target: int = Field(2, description="Approximate target page count")
+    enable_web_grounding: Optional[bool] = Field(None, description="Auto-enrich facts via web search & Graph RAG")
 
 
 class PresentationToolArgs(BaseModel):
@@ -24,6 +25,7 @@ class PresentationToolArgs(BaseModel):
     slide_count: int = Field(8, ge=1, le=50, description="Total number of slides to generate")
     theme: str = Field("modern_corporate", description="Visual theme: 'modern_corporate', 'dark_mode', 'minimal'")
     source_materials: Optional[str] = Field(None, description="Raw source text or notes to structure into slides")
+    enable_web_grounding: Optional[bool] = Field(None, description="Auto-enrich facts via web search & Graph RAG")
 
 
 class ImageToolArgs(BaseModel):
@@ -87,3 +89,4 @@ class Model3DToolArgs(BaseModel):
 class SpreadsheetToolArgs(BaseModel):
     title: str = Field(..., description="Workbook title")
     sheets: List[Dict[str, Any]] = Field(..., description="List of sheets with name, headers, rows")
+    enable_web_grounding: Optional[bool] = Field(None, description="Auto-enrich metrics via web search & Graph RAG")

@@ -928,6 +928,55 @@ def jobs_feedback(
     console.print(f"[bold green]Recorded CSAT feedback:[/bold green] engine={res['engine']} score={res['csat_100']} decayed_csat={res['decayed_engine_csat']}")
 
 
+@app.command("setup")
+def setup(
+    layer: str = typer.Option("auto", "--layer", help="Execution architecture layer: auto, local, hybrid, or frontier"),
+    tools: Optional[str] = typer.Option(None, "--tools", help="Optional comma-separated toolchain subset to inspect/install"),
+    dry_run: bool = typer.Option(True, "--dry-run/--apply", help="Preview full readiness & installation plan without downloading"),
+):
+    """Unified environment setup: Python/CUDA parity, Rust binaries (typst, vtracer, d2), cursive fonts, ONNX & local model readiness."""
+    import sys
+    from opengen.hardware.bootstrap import ToolchainBootstrapper
+    from opengen.hardware.capabilities import CapabilityMatrix
+
+    caps = CapabilityMatrix.refresh()
+    pkgs = caps.get("packages", {})
+    services = caps.get("services", {})
+    meta = caps.get("ollama_metadata", {})
+
+    selected = [t.strip() for t in tools.split(",") if t.strip()] if tools else None
+    plan = ToolchainBootstrapper.plan_install(selected)
+
+    table = Table(title=f"OpenGen Universal Setup (layer={layer})")
+    table.add_column("Component")
+    table.add_column("Kind")
+    table.add_column("Status")
+    table.add_column("Details")
+
+    ollama_desc = ", ".join(
+        m.get("id", "").removeprefix("ollama/") for m in (meta if isinstance(meta, list) else []) if isinstance(m, dict)
+    )
+    table.add_row("Python", "runtime", "[green]active[/green]" if pkgs.get("torch_cuda") or pkgs.get("diffusers") else "[cyan]slim[/cyan]", f"{sys.version.split()[0]} ({Path(sys.executable).name})")
+    table.add_row("Ollama", "service", "[green]online[/green]" if services.get("ollama") else "[yellow]offline[/yellow]", ollama_desc or "no local models detected")
+    table.add_row("ComfyUI", "service", "[green]online[/green]" if services.get("comfyui") else "[dim]offline[/dim]", "http://127.0.0.1:8188")
+
+    for item in plan:
+        ok = item["installed"]
+        if not dry_run and not ok and item["url"]:
+            try:
+                ToolchainBootstrapper.install_tool(item["tool"])
+                ok = True
+            except Exception as exc:
+                table.add_row(item["tool"], item["kind"], "[red]failed[/red]", str(exc)[:60])
+                continue
+        status_str = "[green]installed[/green]" if ok else ("[cyan]planned[/cyan]" if dry_run else "[yellow]pending[/yellow]")
+        table.add_row(item["tool"], item["kind"], status_str, f"v{item['version']} -> {item['target_dir']}")
+
+    console.print(table)
+    if dry_run:
+        console.print("[dim]Tip: re-run with `opengen setup --apply` to download missing Rust binaries, D2, cursive fonts, and ONNX weights.[/dim]")
+
+
 @app.command("doctor")
 def doctor():
     """Audits active Python interpreter, CUDA/optional packages, binaries, services, and API key status."""

@@ -108,6 +108,10 @@ class Settings(BaseSettings):
     SURGICAL_REFLECTION_ENABLED: bool = True
     MAX_STREAM_STOP_TOKENS: list = ["<|im_end|>", "<|endoftext|>"]
 
+    # Architecture Layer & Pre-Generation Grounding Policies
+    ARCHITECTURE_LAYER: str = os.environ.get("OPENGEN_LAYER", "auto")  # auto | local | hybrid | frontier
+    WEB_GROUNDING_MODE: str = os.environ.get("OPENGEN_WEB_GROUNDING", "auto")  # auto | always | off
+
     # API Keys (read from environment)
     GEMINI_API_KEY: Optional[str] = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     OPENAI_API_KEY: Optional[str] = os.environ.get("OPENAI_API_KEY")

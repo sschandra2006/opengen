@@ -75,9 +75,28 @@ class LocalComfyUIAdapter(AbstractImageProvider):
                 return sorted(p.name for p in ckpt_dir.iterdir() if p.suffix.lower() in (".safetensors", ".ckpt"))
         return []
 
-    def _resolve_checkpoint(self, client: httpx.Client) -> Tuple[str, Dict[str, Any]]:
+    def list_upscalers(self, client: Optional[httpx.Client] = None) -> List[str]:
+        try:
+            c = client or httpx.Client(timeout=2.0)
+            r = c.get(f"{self.base_url}/object_info/UpscaleModelLoader", timeout=2.0)
+            if r.status_code == 200:
+                names = r.json().get("UpscaleModelLoader", {}).get("input", {}).get("required", {}).get("model_name", [[]])[0]
+                if names:
+                    return list(names)
+        except Exception:
+            pass
+        return []
+
+    def _resolve_checkpoint(self, client: httpx.Client, hint: str = "") -> Tuple[str, Dict[str, Any]]:
         avail = self.list_checkpoints(client)
         chosen = self.checkpoint if (self.checkpoint and (not avail or self.checkpoint in avail)) else ""
+        if not chosen and hint:
+            low_hint = hint.lower()
+            if any(w in low_hint for w in ("anime", "cel-shaded", "manga", "crimson blazer", "school uniform")):
+                chosen = next(
+                    (n for n in avail if any(k in n.lower() for k in ("illustrious", "anime", "pony", "counterfeit", "noob", "anything"))),
+                    "",
+                )
         if not chosen:
             chosen = next((n for n in avail if "lightning" in n.lower() or "turbo" in n.lower()), "") or (
                 avail[0] if avail else "DreamShaperXL_Lightning.safetensors"
@@ -194,9 +213,11 @@ class LocalComfyUIAdapter(AbstractImageProvider):
         neg = request.negative_prompt or "blurry, low quality, deformed, watermark"
 
         with httpx.Client(timeout=30.0) as client:
-            ckpt, profile = self._resolve_checkpoint(client)
+            ckpt, profile = self._resolve_checkpoint(client, hint=request.prompt)
             lat_w, lat_h = self._native_latent_dims(target_w, target_h, family=profile["family"])
-            wf = self._build_workflow(request.prompt.strip(), neg, lat_w, lat_h, seed, profile, ckpt)
+            upscalers = [] if self.upscaler else self.list_upscalers(client)
+            upscaler_name = self.upscaler or (upscalers[0] if upscalers else None)
+            wf = self._build_workflow(request.prompt.strip(), neg, lat_w, lat_h, seed, profile, ckpt, upscaler_name=upscaler_name)
             res = client.post(f"{self.base_url}/prompt", json={"prompt": wf})
             res.raise_for_status()
             prompt_id = res.json()["prompt_id"]

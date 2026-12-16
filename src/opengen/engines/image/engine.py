@@ -45,7 +45,15 @@ def sanitize_image_provider(provider: Optional[str], output_format: str = "png")
     if not provider:
         return default_prov
     low = str(provider).lower()
-    if any(ind in low for ind in KNOWN_LLM_INDICATORS):
+    is_llm_name = any(ind in low for ind in KNOWN_LLM_INDICATORS)
+    if not is_llm_name:
+        from opengen.providers.registry import MODEL_REGISTRY
+        cap = MODEL_REGISTRY.get(str(provider))
+        if cap is not None and cap.supports_structured_json:
+            is_llm_name = True
+    if not is_llm_name and low.startswith(("ollama/", "ollama_chat/")):
+        is_llm_name = True
+    if is_llm_name:
         logger.warning(
             f"[Modality Guard] LLM identifier '{provider}' passed to image generator; routing to '{default_prov}'."
         )

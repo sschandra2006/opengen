@@ -271,7 +271,9 @@ class DocumentsClient:
         output_docx_path: Optional[Union[str, Path]] = None,
         output_pdf_path: Optional[Union[str, Path]] = None,
         brand_id: Optional[str] = None,
-        document_type: str = "report"
+        document_type: str = "report",
+        enable_web_grounding: Optional[bool] = None,
+        subgraph_context: Optional[str] = None,
     ) -> DocumentResult:
         """Creates a complete professional document from outline, producing both DOCX and PDF."""
         job_id, run_dir = settings.allocate_run_dir("documents")
@@ -282,7 +284,12 @@ class DocumentsClient:
         fallback_reason: Optional[str] = None
         if sections is None:
             from opengen.engines.document.planner import DocumentPlanner
-            plan = DocumentPlanner.plan_report(title=title, document_type=document_type)
+            plan = DocumentPlanner.plan_report(
+                title=title,
+                document_type=document_type,
+                enable_web_grounding=enable_web_grounding,
+                subgraph_context=subgraph_context,
+            )
             sections = plan.get("sections") or []
             if executive_summary is None:
                 executive_summary = plan.get("executive_summary")
@@ -548,6 +555,7 @@ class PresentationsClient:
         output_pptx_path: Optional[Union[str, Path]] = None,
         source_materials: Optional[str] = None,
         subgraph_context: Optional[str] = None,
+        enable_web_grounding: Optional[bool] = None,
     ) -> PresentationResult:
         """Generates a 100% native editable PowerPoint presentation inside an isolated run folder."""
         from opengen.engines.presentation.engine import PresentationEngine
@@ -571,6 +579,7 @@ class PresentationsClient:
                 theme_name=theme,
                 source_materials=source_materials,
                 subgraph_context=subgraph_context,
+                enable_web_grounding=enable_web_grounding,
             )
             shutil.copy2(staged_pptx, target_pptx)
 

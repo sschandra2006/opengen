@@ -186,6 +186,13 @@ class UIEngine:
 
         pal = get_design_world(design_world)
         title = HumanizerFilter().humanize_text(prompt.strip().split("\n")[0][:60]) or "OpenGen UI"
+        grounded_notes = ""
+        try:
+            from opengen.search.enrichment import UniversalContextEnricher
+            enriched = UniversalContextEnricher.enrich(prompt, engine_target="general", enable_web_grounding=None)
+            grounded_notes = enriched.combined_notes[:900]
+        except Exception:
+            pass
         is_fallback = False
         fallback_reason: Optional[str] = None
         raw_html = ""
@@ -200,17 +207,44 @@ class UIEngine:
                 description: str = Field("")
                 badge: str = Field("")
 
+            from opengen.providers.schema_projector import FlatUISlot, TieredSchemaProjector
+
             class _GeneratedPage(BaseModel):
                 title: str = Field(...)
                 archetype: str = Field("dashboard", description="dashboard, pricing, auth_form, editorial_article, or landing_hero")
                 headline: str = Field("")
                 sections: List[_GeneratedSection] = Field(default_factory=list)
 
-            page_obj, _ = provider_manager.generate_structured(
-                prompt=f"Plan structured UI sections for: {prompt}. Pick archetype in {{dashboard, pricing, auth_form, editorial_article, landing_hero}}.",
-                response_model=_GeneratedPage,
-                system_prompt="Return ONLY compact JSON matching _GeneratedPage (no raw HTML).",
-                task_complexity="trivial_local",
+            def _hydrate_ui(flat: FlatUISlot) -> _GeneratedPage:
+                titles = flat.item_titles or ["Key Metric"]
+                details = flat.item_details or []
+                sections = [
+                    _GeneratedSection(
+                        title=t,
+                        value="",
+                        description=details[idx] if idx < len(details) else t,
+                        badge="",
+                    )
+                    for idx, t in enumerate(titles[:6])
+                ]
+                return _GeneratedPage(
+                    title=flat.title or "Overview",
+                    archetype=flat.archetype or "dashboard",
+                    headline=flat.headline or flat.title or "",
+                    sections=sections,
+                )
+
+            prompt_body = f"Plan structured UI sections for: {prompt}. Pick archetype in {{dashboard, pricing, auth_form, editorial_article, landing_hero}}."
+            if grounded_notes:
+                prompt_body += f"\nContext:\n{grounded_notes}"
+            page_obj, _, _ = TieredSchemaProjector.generate_converged(
+                provider_mgr=provider_manager,
+                prompt=prompt_body,
+                canonical_model=_GeneratedPage,
+                flat_model=FlatUISlot,
+                hydrator=_hydrate_ui,
+                system_prompt="Return ONLY compact JSON matching the requested schema (no raw HTML).",
+                task_complexity="auto",
             )
             title = HumanizerFilter().humanize_text(
                 getattr(page_obj, "title", "") or getattr(page_obj, "headline", "") or title

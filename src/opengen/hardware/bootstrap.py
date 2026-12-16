@@ -38,6 +38,29 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
             "darwin-arm64": "https://github.com/visioncortex/vtracer/releases/download/0.6.4/vtracer-aarch64-apple-darwin.tar.gz",
         },
     },
+    "d2": {
+        "kind": "binary",
+        "version": "0.6.9",
+        "description": "Terrastruct D2 declarative architecture diagram renderer",
+        "urls": {
+            "windows-amd64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-windows-amd64.zip",
+            "linux-amd64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-linux-amd64.tar.gz",
+            "darwin-arm64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-macos-arm64.tar.gz",
+        },
+    },
+    "cursive_fonts": {
+        "kind": "asset_pack",
+        "version": "1.0",
+        "description": "Open SIL OFL cursive handwriting fonts for Engine D",
+        "files": {
+            "Caveat-Regular.ttf": "https://github.com/google/fonts/raw/main/ofl/caveat/Caveat%5Bwght%5D.ttf",
+            "PatrickHand-Regular.ttf": "https://github.com/google/fonts/raw/main/ofl/patrickhand/PatrickHand-Regular.ttf",
+            "DancingScript-Regular.ttf": "https://github.com/google/fonts/raw/main/ofl/dancingscript/DancingScript%5Bwght%5D.ttf",
+        },
+        "urls": {
+            "all": "https://github.com/google/fonts/raw/main/ofl/patrickhand/PatrickHand-Regular.ttf",
+        },
+    },
     "kokoro": {
         "kind": "onnx_model",
         "version": "v1.0",
@@ -76,6 +99,10 @@ class ToolchainBootstrapper:
     def models_dir() -> Path:
         return settings.DATA_DIR / "models"
 
+    @staticmethod
+    def fonts_dir() -> Path:
+        return settings.DATA_DIR / "fonts"
+
     @classmethod
     def platform_key(cls) -> str:
         sys_name = platform.system().lower()
@@ -110,10 +137,15 @@ class ToolchainBootstrapper:
             if not spec:
                 continue
             url = spec["urls"].get(pkey) or spec["urls"].get("all") or spec["urls"].get("linux-amd64")
-            target_dir = cls.bin_dir() if spec["kind"] == "binary" else (cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name))
             if spec["kind"] == "binary":
+                target_dir = cls.bin_dir()
                 installed = cls.resolve_binary(tool_name) is not None
+            elif spec["kind"] == "asset_pack":
+                target_dir = cls.fonts_dir()
+                req_files = list(spec.get("files", {}).keys())
+                installed = bool(req_files) and all((target_dir / fn).exists() for fn in req_files)
             else:
+                target_dir = cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name)
                 req_files = list(spec.get("files", {}).keys())
                 installed = bool(req_files) and all((target_dir / fn).exists() for fn in req_files)
             plan.append({
@@ -201,7 +233,11 @@ class ToolchainBootstrapper:
                 shutil.copy2(str(arc_path), str(dest))
                 return dest
 
-        target_dir = cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name)
+        target_dir = (
+            cls.fonts_dir()
+            if spec["kind"] == "asset_pack"
+            else cls.models_dir() / ("embed" if tool_name == "minilm" else tool_name)
+        )
         last_dest = target_dir
         for fname, furl in spec.get("files", {}).items():
             dest = target_dir / fname

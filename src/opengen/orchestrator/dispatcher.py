@@ -96,7 +96,8 @@ class EngineDispatcher:
         result = self.client.documents.create(
             title=title,
             sections=sections_data,
-            document_type="report"
+            document_type="report",
+            enable_web_grounding=validated.enable_web_grounding,
         )
 
         files = []
@@ -135,6 +136,7 @@ class EngineDispatcher:
             slide_count=validated.slide_count,
             theme=validated.theme,
             source_materials=validated.source_materials,
+            enable_web_grounding=validated.enable_web_grounding,
         )
 
         v_pptx = OutputValidator.validate_file(result.pptx_path)
@@ -312,8 +314,14 @@ class EngineDispatcher:
 
         _, run_dir = settings.allocate_run_dir("image")
         out_svg = str(run_dir / "diagram.svg")
+        nodes = list(validated.nodes or [])
+        if len(nodes) <= 1 or all(n.get("label") in {"Input", "Processor", "Output"} for n in nodes):
+            from opengen.search.enrichment import UniversalContextEnricher
+            enriched = UniversalContextEnricher.enrich(validated.title, engine_target="diagram", enable_web_grounding=False)
+            if enriched.diagram_nodes:
+                nodes = enriched.diagram_nodes
         DiagramEngine.render_svg(
-            nodes=validated.nodes,
+            nodes=nodes,
             diagram_type=validated.diagram_type,
             title=validated.title,
             design_world=validated.design_world,
@@ -354,7 +362,19 @@ class EngineDispatcher:
 
     def _execute_spreadsheet(self, tool_call_id: str, args: Dict[str, Any]) -> ToolExecutionResult:
         validated = SpreadsheetToolArgs(**args)
-        res = self.client.spreadsheets.create(title=validated.title, sheets=validated.sheets)
+        is_placeholder_rows = (
+            not validated.sheets
+            or (len(validated.sheets) == 1 and len(validated.sheets[0].get("rows") or []) <= 1 and any("Generated" in str(r) for r in (validated.sheets[0].get("rows") or [])))
+        )
+        if is_placeholder_rows:
+            from opengen.engines.spreadsheet.engine import SpreadsheetEngine
+            res = SpreadsheetEngine.plan_and_create(
+                title=validated.title,
+                prompt=validated.title,
+                enable_web_grounding=validated.enable_web_grounding,
+            )
+        else:
+            res = self.client.spreadsheets.create(title=validated.title, sheets=validated.sheets)
         v_ss = OutputValidator.validate_file(res["file_path"])
         return ToolExecutionResult(
             tool_call_id=tool_call_id, tool_name="generate_spreadsheet",

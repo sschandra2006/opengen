@@ -14,11 +14,6 @@ import httpx
 
 from opengen.config import settings
 
-OLLAMA_RANK = (
-    "qwen3:8b", "qwen3:4b", "qwen2.5:7b", "qwen2.5:3b",
-    "qwen2.5:1.5b", "llama3.2:3b", "llama3.2:1b", "deepseek-r1:7b", "deepseek-r1:1.5b",
-)
-
 
 def _probe_nvenc() -> bool:
     from opengen.hardware.bootstrap import ToolchainBootstrapper
@@ -73,13 +68,28 @@ def _has_cuda() -> bool:
         return False
 
 
-def _pick_best_ollama(tags: List[str]) -> Optional[str]:
+def _score_ollama_tag(tag: str) -> tuple:
+    """Ranks compact Ollama tags algorithmically by parameter sweet-spot, generation, and size (zero hardcoded allowlists)."""
+    import re
+    from opengen.providers.discovery import parse_parameter_billions
+    param_b = parse_parameter_billions(tag) or 0.0
+    sweet_spot = 2 if 3.5 <= param_b <= 9.0 else (1 if param_b > 9.0 else 0)
+    base = tag.split(":", 1)[0].lower()
+    gen_match = re.findall(r"(\d+(?:\.\d+)?)", base)
+    gen = float(gen_match[-1]) if gen_match else 0.0
+    is_instruct = 1 if ("qwen" in base or "instruct" in base or "chat" in base) else 0
+    return (sweet_spot, gen, is_instruct, param_b, tag)
+
+
+def _pick_best_ollama(tags: List[str], discovered: Optional[List[Any]] = None) -> Optional[str]:
     if not tags:
         return None
-    for cand in OLLAMA_RANK:
-        if cand in tags:
-            return cand
-    return tags[0]
+    from opengen.providers.discovery import DynamicModelCatalog
+    if discovered:
+        best = DynamicModelCatalog.pick_best_local(discovered)
+        if best is not None:
+            return best.model_id.removeprefix("ollama/")
+    return max(tags, key=_score_ollama_tag)
 
 
 class CapabilityMatrix:
@@ -93,10 +103,12 @@ class CapabilityMatrix:
     @lru_cache(maxsize=1)
     def snapshot(cls) -> Dict[str, Any]:
         from opengen.hardware.bootstrap import ToolchainBootstrapper
+        from opengen.providers.discovery import DynamicModelCatalog
         ollama_models = _probe_ollama()
+        discovered_ollama = DynamicModelCatalog.probe_ollama(inspect_details=True) if ollama_models else []
         binaries = {
             name: (ToolchainBootstrapper.resolve_binary(name) is not None)
-            for name in ("ffmpeg", "ffprobe", "typst", "bun", "node", "libreoffice", "soffice", "blender", "forma", "manim", "vtracer", "remotion")
+            for name in ("ffmpeg", "ffprobe", "typst", "d2", "bun", "node", "libreoffice", "soffice", "blender", "forma", "manim", "vtracer", "remotion")
         }
         packages = {
             "torch_cuda": _has_cuda(),
@@ -120,7 +132,11 @@ class CapabilityMatrix:
         return {
             "ollama_online": services["ollama"],
             "ollama_models": ollama_models,
-            "best_local_llm": _pick_best_ollama(ollama_models),
+            "ollama_metadata": [
+                {"id": m.model_id, "param_b": m.param_billions, "tier": m.parameter_tier, "capabilities": m.capabilities}
+                for m in discovered_ollama
+            ],
+            "best_local_llm": _pick_best_ollama(ollama_models, discovered_ollama),
             "ffmpeg_nvenc": _probe_nvenc(),
             "binaries": binaries,
             "packages": packages,

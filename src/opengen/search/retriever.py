@@ -11,6 +11,7 @@ from opengen.search.models import SearchQuery, SearchResultItem, WebGroundingRep
 from opengen.search.cache import SearchCache
 from opengen.search.scraper import WebPageScraper
 from opengen.search.providers.duckduckgo import DuckDuckGoSearchProvider
+from opengen.search.providers.entity_apis import AniListJikanProvider, WikipediaRestProvider
 from opengen.search.providers.google_serper import GoogleSearchProvider
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,8 @@ class LiveWebRetriever:
     def __init__(self):
         self.google_provider = GoogleSearchProvider()
         self.ddg_provider = DuckDuckGoSearchProvider()
+        self.wiki_provider = WikipediaRestProvider()
+        self.anilist_provider = AniListJikanProvider()
 
     def search(
         self,
@@ -63,7 +66,14 @@ class LiveWebRetriever:
                 logger.warning(f"Google provider failed: {e}. Falling back to DuckDuckGo...")
 
         if not results:
-            results = self.ddg_provider.search(req)
+            if search_type in {"character", "image", "visual"} or any(w in req.query.lower() for w in ("anime", "manga", "character")):
+                results = self.anilist_provider.search(req)
+            if not results:
+                results = self.ddg_provider.search(req)
+            if not results:
+                results = self.wiki_provider.search(req)
+            elif search_type in {"document", "presentation", "spreadsheet", "general"}:
+                results.extend(self.wiki_provider.search(req)[:2])
 
         # 3. Store into L2 Persistent Cache
         if results:
@@ -188,8 +198,9 @@ class LiveWebRetriever:
             tags.append(f"{e} eyes")
 
         for garment in (
-            "school uniform", "dark blue blazer", "suit", "blazer", "hoodie",
-            "kimono", "armor", "jacket", "coat", "tie", "slacks", "glasses", "classroom",
+            "school uniform", "crimson blazer", "red blazer", "dark blue blazer", "gold trim",
+            "suit", "blazer", "hoodie", "kimono", "armor", "jacket", "coat",
+            "tie", "necktie", "slacks", "glasses", "classroom", "anime",
         ):
             if garment in text_lower:
                 tags.append(garment)

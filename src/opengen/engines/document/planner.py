@@ -66,15 +66,25 @@ class DocumentPlanner:
         }
 
     @classmethod
-    def _gather_grounding_notes(cls, title: str, existing: Optional[str]) -> Optional[str]:
+    def _gather_grounding_notes(
+        cls,
+        title: str,
+        existing: Optional[str],
+        enable_web_grounding: Optional[bool] = None,
+        subgraph_context: Optional[str] = None,
+    ) -> Optional[str]:
         try:
-            from opengen.search.retriever import live_web_retriever
-            rep = live_web_retriever.ground_topic(title, engine_target="document", num_results=3)
-            if rep and rep.factual_digest:
-                return f"{existing or ''}\n\n[Web Grounding Digest]\n{rep.factual_digest}".strip()
+            from opengen.search.enrichment import UniversalContextEnricher
+            enriched = UniversalContextEnricher.enrich(
+                topic=title,
+                engine_target="document",
+                enable_web_grounding=enable_web_grounding,
+                existing_notes=existing,
+                existing_subgraph=subgraph_context,
+            )
+            return enriched.combined_notes or existing
         except Exception:
-            pass
-        return existing
+            return existing
 
     @classmethod
     def plan_report(
@@ -83,13 +93,16 @@ class DocumentPlanner:
         document_type: str = "report",
         page_target: int = 2,
         source_materials: Optional[str] = None,
-        enable_web_grounding: bool = False,
+        enable_web_grounding: Optional[bool] = None,
+        subgraph_context: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Generates structured document content via LLM with optional live web grounding."""
-        if enable_web_grounding:
-            source_materials = cls._gather_grounding_notes(title, source_materials)
+        """Generates structured document content via LLM with universal Web + Graph RAG enrichment."""
+        source_materials = cls._gather_grounding_notes(
+            title, source_materials, enable_web_grounding=enable_web_grounding, subgraph_context=subgraph_context
+        )
         try:
             from opengen.providers.manager import provider_manager
+            from opengen.providers.schema_projector import FlatDocumentSlot, TieredSchemaProjector
         except Exception as err:
             logger.debug(f"ProviderManager unavailable for DocumentPlanner: {err}")
             return cls._offline_plan(title, document_type)
@@ -103,15 +116,29 @@ class DocumentPlanner:
         if source_materials:
             prompt += f"\n\nSource notes:\n{source_materials[:2500]}"
 
+        def _hydrate_doc(flat: FlatDocumentSlot) -> PlannedDocumentOutline:
+            secs = [
+                PlannedSection(
+                    heading=t,
+                    content=(flat.key_points[i] if i < len(flat.key_points) else f"Key operational priorities for {t}."),
+                )
+                for i, t in enumerate(flat.section_titles[:5])
+            ]
+            tbls = []
+            if flat.metric_labels and flat.metric_values:
+                rows = [[lbl, flat.metric_values[i] if i < len(flat.metric_values) else "N/A"] for i, lbl in enumerate(flat.metric_labels[:6])]
+                tbls.append(PlannedTable(title="Key Metrics", headers=["Metric", "Value"], rows=rows))
+            return PlannedDocumentOutline(executive_summary=flat.summary, sections=secs, tables=tbls)
+
         try:
-            outline, _report = provider_manager.generate_structured(
+            outline, _report, _tier = TieredSchemaProjector.generate_converged(
+                provider_mgr=provider_manager,
                 prompt=prompt,
-                response_model=PlannedDocumentOutline,
-                system_prompt=(
-                    "You are an editorial technical writer. Return accurate JSON matching "
-                    "PlannedDocumentOutline with concise, humanly written prose."
-                ),
-                task_complexity="small",
+                canonical_model=PlannedDocumentOutline,
+                flat_model=FlatDocumentSlot,
+                hydrator=_hydrate_doc,
+                system_prompt="You are an editorial technical writer. Return accurate JSON matching the schema with concise human prose.",
+                task_complexity="auto",
             )
             humanizer = HumanizerFilter()
             sections = [

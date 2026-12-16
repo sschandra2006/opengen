@@ -183,6 +183,8 @@ class SpreadsheetEngine:
             from pydantic import BaseModel, Field
             from opengen.providers.manager import provider_manager
 
+            from opengen.providers.schema_projector import FlatWorkbookSlot, TieredSchemaProjector
+
             class _SheetSpec(BaseModel):
                 name: str
                 headers: List[str] = Field(default_factory=list)
@@ -191,10 +193,18 @@ class SpreadsheetEngine:
             class _WorkbookPlan(BaseModel):
                 sheets: List[_SheetSpec] = Field(default_factory=list)
 
-            plan, _ = provider_manager.generate_structured(
+            def _hydrate_wb(flat: FlatWorkbookSlot) -> _WorkbookPlan:
+                return _WorkbookPlan(
+                    sheets=[_SheetSpec(name=flat.sheet_name or "Overview", headers=flat.headers, rows=flat.rows)]
+                )
+
+            plan, _, _ = TieredSchemaProjector.generate_converged(
+                provider_mgr=provider_manager,
                 prompt=f"Create multi-row numeric table sheets for '{title}': {prompt}{notes}",
-                response_model=_WorkbookPlan,
-                system_prompt="Return ONLY compact JSON matching _WorkbookPlan with real numeric values where helpful.",
+                canonical_model=_WorkbookPlan,
+                flat_model=FlatWorkbookSlot,
+                hydrator=_hydrate_wb,
+                system_prompt="Return ONLY compact JSON matching the requested schema with real numeric values where helpful.",
                 task_complexity="small",
             )
             if plan.sheets:

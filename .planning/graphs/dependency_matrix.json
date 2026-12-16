@@ -1516,6 +1516,15 @@
     "opengen.providers.manager",
     "opengen.providers.registry"
   ],
+  "src/opengen/providers/discovery.py": [
+    "__future__",
+    "dataclasses",
+    "functools",
+    "httpx",
+    "opengen.config",
+    "re",
+    "typing"
+  ],
   "src/opengen/providers/exemplars.py": [
     "__future__",
     "json",
@@ -1545,9 +1554,19 @@
   ],
   "src/opengen/providers/router.py": [
     "__future__",
+    "opengen.config",
     "opengen.hardware.capabilities",
     "opengen.hardware.governor",
+    "opengen.providers.discovery",
     "opengen.providers.registry",
+    "os",
+    "pydantic",
+    "typing"
+  ],
+  "src/opengen/providers/schema_projector.py": [
+    "__future__",
+    "opengen.domain.provider",
+    "opengen.providers.router",
     "pydantic",
     "typing"
   ],
@@ -1588,6 +1607,14 @@
     "time",
     "typing"
   ],
+  "src/opengen/search/enrichment.py": [
+    "__future__",
+    "dataclasses",
+    "logging",
+    "opengen.config",
+    "re",
+    "typing"
+  ],
   "src/opengen/search/models.py": [
     "pydantic",
     "typing"
@@ -1612,6 +1639,16 @@
     "typing",
     "urllib.parse"
   ],
+  "src/opengen/search/providers/entity_apis.py": [
+    "__future__",
+    "httpx",
+    "logging",
+    "opengen.search.models",
+    "opengen.search.providers.base",
+    "re",
+    "typing",
+    "urllib.parse"
+  ],
   "src/opengen/search/providers/google_serper.py": [
     "httpx",
     "logging",
@@ -1626,6 +1663,7 @@
     "opengen.search.cache",
     "opengen.search.models",
     "opengen.search.providers.duckduckgo",
+    "opengen.search.providers.entity_apis",
     "opengen.search.providers.google_serper",
     "opengen.search.scraper",
     "re",

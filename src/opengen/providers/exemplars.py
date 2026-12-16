@@ -35,6 +35,18 @@ EXEMPLARS: Dict[str, str] = {
     "_DeckOutlineSpec": (
         '{"topic":"Edge AI","slides":[{"slide_number":1,"title":"Edge AI Overview","layout_type":"title_hero"}]}'
     ),
+    "FlatDocumentSlot": (
+        '{"summary":"Edge inference cuts cloud spend.","section_titles":["Architecture","Benchmarks"],'
+        '"section_bodies":["Workers run offline on GPU/CPU.","Latency dropped 42% across test runs."]}'
+    ),
+    "FlatUISlot": (
+        '{"title":"Analytics Hub","archetype":"dashboard","headline":"Live Ops",'
+        '"item_titles":["Throughput","Error Rate"],"item_details":["1.4k req/s (+12%)","0.08% (-40%)"]}'
+    ),
+    "FlatWorkbookSlot": (
+        '{"sheet_name":"Q4 Budget","headers":["Category","Planned","Actual"],'
+        '"rows":[["Compute",1200,980],["Storage",350,310]]}'
+    ),
 }
 
 

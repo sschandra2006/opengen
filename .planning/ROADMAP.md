@@ -162,3 +162,10 @@
 - [x] Wired `F5TTSAdapter` into `AudioEngine.generate_speech` for real CUDA zero-shot voice cloning and upgraded `GenerativeMusicAdapter` multi-layer chord/bass synth
 - [x] Fixed `UIEngine.generate_page` to dispatch sections into true multi-archetype renderers and upgraded `DiagramEngine` to multi-row flowchart & layered vertical topologies
 - [x] Added `enable_web_grounding` to `DocumentPlanner`/`PresentationPlanner`, prioritized LibreOffice `soffice` before Word COM in `DocumentRenderer`, added `SpreadsheetEngine.plan_and_create`, `GenerativeVideoAdapter` ComfyUI video queueing, `DATA_DIR/fonts` handwriting lookup, and `opengen doctor` CLI
+
+## Phase 43–47: Universal Model Readiness, Keyless Entity RAG, Cross-Tier Convergence & Unified Setup [COMPLETE]
+- [x] **Phase 43:** Built zero-hardcode `DynamicModelCatalog` (`Ollama /api/tags` + `/api/show`, `/v1/models`, `parse_parameter_billions`), explicit 3-layer routing (`ARCHITECTURE_LAYER` = `auto|local|hybrid|frontier`), dynamic `_score_ollama_tag` ranking, and `ProviderManager` remote-endpoint guard fix
+- [x] **Phase 44:** Added keyless anti-403 `WikipediaRestProvider` & `AniListJikanProvider`, unified `UniversalContextEnricher` (`SQLiteGraphStore` + `LiveWebRetriever`), and wired universal grounding + graph nodes across Document, Presentation, Spreadsheet, Diagram, UI, and Image pipelines
+- [x] **Phase 45:** Implemented `TieredSchemaProjector` with `FlatDocumentSlot`, `FlatUISlot`, and `FlatWorkbookSlot` canonical hydrators + matching `EXEMPLARS` so `<=8B`, `14B+`, and frontier models converge on typed contracts
+- [x] **Phase 46:** Added `d2` binary + `cursive_fonts` asset pack to `ToolchainBootstrapper`, optional `D2` compilation in `DiagramEngine`, anime/upscaler checkpoint selection in `LocalComfyUIAdapter`, dynamic `sanitize_image_provider`, and unified `opengen setup` CLI command
+- [x] **Phase 47:** Added `tests/test_phase43_47_universal_readiness.py`, verified full offline `pytest -q`, refreshed Graphify cache, rebuilt wheel, and verified GitHub Actions CI green

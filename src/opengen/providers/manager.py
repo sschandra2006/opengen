@@ -146,32 +146,11 @@ class ProviderManager:
     @staticmethod
     def _is_remote_endpoint_target(model_name: str) -> bool:
         """
-        Determines if a model request should be dispatched to the remote GPU proxy.
-        Fully model-agnostic: supports 'remote/<model>', local aliases, and unauthenticated openai/ routes.
+        Determines if a model request should be dispatched to a remote GPU/OpenAI-compatible proxy.
+        Supports 'remote/<model>', unauthenticated openai/ aliases when REMOTE_BASE_URL is set, etc.
         """
         if not settings.REMOTE_BASE_URL:
             return False
-
-    @staticmethod
-    def _is_fallback_configured(model_name: str, api_key: Optional[str] = None) -> bool:
-        """Skips unauthenticated cloud fallback targets in offline/local-first runs."""
-        if is_local_model(model_name) or ProviderManager._is_remote_endpoint_target(model_name):
-            return True
-        if api_key:
-            return True
-        m = model_name.lower()
-        key_map = {
-            "openai/": settings.OPENAI_API_KEY,
-            "anthropic/": settings.ANTHROPIC_API_KEY,
-            "gemini/": settings.GEMINI_API_KEY,
-            "deepseek/": settings.DEEPSEEK_API_KEY,
-            "openrouter/": settings.OPENROUTER_API_KEY,
-            "together": settings.TOGETHER_API_KEY,
-        }
-        for prefix, key_val in key_map.items():
-            if prefix in m:
-                return bool(key_val)
-        return True
         if model_name.startswith("remote/"):
             return True
         if "opengen" in model_name or "qwen" in model_name:
@@ -343,17 +322,23 @@ class ProviderManager:
         tools: Optional[List[Dict[str, Any]]] = None,
         model: Optional[str] = None,
         temperature: float = 0.1,
-        timeout: int = 60
+        timeout: int = 60,
+        allow_local_offload: bool = True,
     ) -> Any:
         """
         Executes a multi-turn chat completion with optional tool definitions.
-        Supports OpenAI tool-calling protocol for remote Kaggle Qwen 2.5 and local models.
+        Offloads tool-free Turn-2 confirmations cleanly to Layer-1 local models when permitted.
         """
         import litellm
         litellm.drop_params = True
         litellm.num_retries = 0
 
-        target_model = model or self.default_model
+        base_model = model or self.default_model
+        target_model = (
+            resolve_execution_model(base_model, "trivial_local")
+            if (allow_local_offload and model is None and not tools)
+            else base_model
+        )
         eff_timeout = max(45, timeout) if is_local_model(target_model) else timeout
 
         kwargs: Dict[str, Any] = {
