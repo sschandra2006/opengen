@@ -109,7 +109,9 @@ class ImageEngine:
         target_provider = sanitize_image_provider(request.provider_preference, request.output_format)
         if not request.provider_preference and target_provider == "flux":
             caps = hardware_governor.get_capabilities()
-            if caps.get("packages", {}).get("torch_cuda") and caps.get("packages", {}).get("diffusers"):
+            if caps.get("services", {}).get("comfyui"):
+                target_provider = "comfy"
+            elif caps.get("packages", {}).get("torch_cuda") and caps.get("packages", {}).get("diffusers"):
                 target_provider = "local"
 
         # Grounding BEFORE optical expansion so subject/character tags fit inside 77-token CLIP window

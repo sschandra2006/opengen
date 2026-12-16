@@ -47,6 +47,8 @@ def test_web_grounding_enriches_client_and_mcp_image_prompts(tmp_path):
 
     with (
         patch("opengen.search.retriever.live_web_retriever.ground_topic", return_value=mock_report),
+        patch("opengen.hardware.governor.hardware_governor.get_capabilities", return_value={"packages": {}, "services": {}}),
+        patch("opengen.engines.image.providers.local_comfy.LocalComfyUIAdapter.is_available", return_value=False),
         patch("opengen.engines.image.providers.local_diffusers.LocalDiffusersAdapter.is_available", return_value=False),
         patch("opengen.engines.image.providers.public_ai.PublicAIDiffusionAdapter.generate", new=_fake_generate),
     ):
