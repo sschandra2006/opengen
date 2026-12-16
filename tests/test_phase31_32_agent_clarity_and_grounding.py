@@ -1,4 +1,5 @@
 """Phases 31-32 tests: Agent tool clarity, Nemotron modality guard, CLI deduplication, and auto web grounding."""
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -60,14 +61,20 @@ def test_web_grounding_enriches_client_and_mcp_image_prompts(tmp_path):
     assert "dark brown hair" in captured["prompt"]
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", text)
+
+
 def test_cli_no_duplicate_commands_and_image_flags():
     runner = CliRunner()
-    res = runner.invoke(cli_app, ["image", "generate", "--help"])
+    ci_env = {"NO_COLOR": "1", "TERM": "dumb"}
+    res = runner.invoke(cli_app, ["image", "generate", "--help"], env=ci_env)
     assert res.exit_code == 0
-    assert "--provider" in res.output
-    assert "--web-grounding" in res.output
+    out_img = _plain(res.output)
+    assert "--provider" in out_img
+    assert "--web-grounding" in out_img
 
     # Ensure single registration of motion & skillopt subcommands
-    res_m = runner.invoke(cli_app, ["motion", "--help"])
+    res_m = runner.invoke(cli_app, ["motion", "--help"], env=ci_env)
     assert res_m.exit_code == 0
-    assert res_m.output.count("jumpcut") == 1
+    assert _plain(res_m.output).count("jumpcut") == 1
