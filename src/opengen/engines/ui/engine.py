@@ -228,21 +228,25 @@ class UIEngine:
                     }
                     for s in (getattr(page_obj, "sections", None) or [])
                 ]
-                if cards:
+                arch = str(getattr(page_obj, "archetype", "dashboard") or "dashboard").lower().strip()
+                headline_txt = HumanizerFilter().humanize_text(getattr(page_obj, "headline", "") or "")
+                if cards and arch in {"dashboard", "bento", ""}:
                     raw_html = cls.generate_bento_dashboard(
                         cards=cards,
                         title=title,
-                        subtitle=HumanizerFilter().humanize_text(getattr(page_obj, "headline", "")) or f"{framework} ({design_world})",
+                        subtitle=headline_txt or f"{framework} ({design_world})",
                         brand=brand,
                         design_world=design_world,
                     )
                 else:
                     raw_html = cls._render_archetype_fallback(
-                        prompt=f"{getattr(page_obj, 'archetype', 'dashboard')} {prompt}",
+                        prompt=f"{arch} {prompt}",
                         title=title,
                         design_world=design_world,
                         framework=framework,
                         brand=brand,
+                        sections=cards,
+                        headline=headline_txt,
                     )
         except Exception:
             is_fallback = True
@@ -282,6 +286,8 @@ class UIEngine:
         design_world: str,
         framework: str,
         brand: Optional[BrandKitSpec] = None,
+        sections: Optional[List[Dict[str, Any]]] = None,
+        headline: str = "",
     ) -> str:
         """Selects from 5 distinct layout archetypes (pricing, auth_form, editorial_article, landing_hero, dashboard)."""
         from opengen.engines.ui.design_worlds import get_design_world
@@ -291,7 +297,7 @@ class UIEngine:
         bg = brand.colorPalette.backgroundDark if brand else pal["bg"]
         surf = brand.colorPalette.surfaceCard if brand else pal["surface"]
         prim = brand.colorPalette.primary if brand else pal["primary"]
-        txt = brand.colorPalette.textHighContrast if brand else pal["text"]
+        sec = sections or []
         wrap = lambda body: (
             f'<!DOCTYPE html><html lang="en" class="dark"><head><meta charset="UTF-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1.0">'
@@ -303,6 +309,9 @@ class UIEngine:
 
         if any(k in p_low for k in ("pricing", "plan", "tier", "subscription")):
             tiers = [
+                (s.get("title", "Plan"), s.get("value") or "$29/mo", s.get("description", ""), s.get("trend_badge") or "Select")
+                for s in sec[:3]
+            ] or [
                 ("Starter", "$0/mo", "Local CPU engines and OSS tools", "Start Free"),
                 ("Pro Team", "$29/mo", "Priority routing, Brand Kits, and Studio batching", "Upgrade Pro"),
                 ("Enterprise", "Custom", "Self-hosted SSO, audit trails, and GPU workers", "Contact Sales"),
@@ -318,38 +327,49 @@ class UIEngine:
             return wrap(f'<main class="max-w-5xl mx-auto"><header class="mb-8"><h1 class="text-3xl font-bold">{title}</h1></header><div class="grid grid-cols-1 md:grid-cols-3 gap-6">{cols}</div></main>')
 
         if any(k in p_low for k in ("login", "sign in", "signup", "auth", "form", "checkout")):
+            sub = headline or "Secure access form with accessible field labels."
+            cta_lbl = sec[0].get("title", "Continue") if sec else "Continue"
             return wrap(
                 '<main class="max-w-md mx-auto mt-12 bg-[var(--op-surf)] border border-slate-800 rounded-2xl p-8">'
-                f'<h1 class="text-2xl font-bold mb-2">{title}</h1><p class="text-sm text-slate-400 mb-6">Secure access form with accessible field labels.</p>'
+                f'<h1 class="text-2xl font-bold mb-2">{title}</h1><p class="text-sm text-slate-400 mb-6">{sub}</p>'
                 '<form class="space-y-4"><div><label for="email" class="block text-sm font-medium mb-1">Work Email</label>'
                 '<input id="email" type="email" required class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm" placeholder="alex@company.com"></div>'
                 '<div><label for="secret" class="block text-sm font-medium mb-1">Passphrase</label>'
                 '<input id="secret" type="password" required class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm"></div>'
-                '<button type="submit" aria-label="Submit credentials" class="w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950">Continue</button></form></main>'
+                f'<button type="submit" aria-label="Submit credentials" class="w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950">{cta_lbl}</button></form></main>'
             )
 
         if any(k in p_low for k in ("article", "blog", "editorial", "docs", "documentation", "essay")):
+            blocks = "".join(
+                f'<section class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="text-xl font-semibold text-white mb-2">{s.get("title")}</h2>'
+                f'<p class="text-sm text-slate-400">{s.get("description")}</p></section>'
+                for s in sec[:4]
+            ) or '<section class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="text-xl font-semibold text-white mb-2">Key Takeaway</h2><p class="text-sm text-slate-400">Modular pipelines isolate deterministic rendering from model inference.</p></section>'
+            lead = headline or "Clear, structured technical prose designed for high legibility and deliberate typographic hierarchy."
             return wrap(
                 '<main class="max-w-3xl mx-auto space-y-6">'
                 f'<header class="border-b border-slate-800 pb-6"><span class="text-xs uppercase tracking-widest text-sky-400">Editorial</span>'
                 f'<h1 class="text-4xl font-bold mt-2 text-white">{title}</h1></header>'
-                '<article class="space-y-4 text-slate-300 leading-relaxed">'
-                '<p class="text-base">Clear, structured technical prose designed for high legibility and deliberate typographic hierarchy.</p>'
-                '<section class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="text-xl font-semibold text-white mb-2">Key Takeaway</h2>'
-                '<p class="text-sm text-slate-400">Modular pipelines isolate deterministic rendering from model inference.</p></section></article></main>'
+                f'<article class="space-y-4 text-slate-300 leading-relaxed"><p class="text-base">{lead}</p>{blocks}</article></main>'
             )
 
         if any(k in p_low for k in ("landing", "hero", "marketing", "product", "launch")):
+            lead = headline or "Model-agnostic creation across documents, decks, video, audio, and UI without vendor lock-in."
+            feat_cards = "".join(
+                f'<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">{s.get("title")}</h2><p class="text-sm text-slate-400 mt-1">{s.get("description")}</p></div>'
+                for s in sec[:3]
+            ) or (
+                '<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">Local First</h2><p class="text-sm text-slate-400 mt-1">CPU vector & Typst speed.</p></div>'
+                '<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">Editable Outputs</h2><p class="text-sm text-slate-400 mt-1">Native DOCX, PPTX, XLSX, EDL.</p></div>'
+                '<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">Critic Gate</h2><p class="text-sm text-slate-400 mt-1">Automated anti-slop validation.</p></div>'
+            )
             return wrap(
                 '<main class="max-w-5xl mx-auto space-y-12">'
                 f'<section class="text-center py-12"><h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-white">{title}</h1>'
-                '<p class="text-lg text-slate-400 mt-4 max-w-2xl mx-auto">Model-agnostic creation across documents, decks, video, audio, and UI without vendor lock-in.</p>'
+                f'<p class="text-lg text-slate-400 mt-4 max-w-2xl mx-auto">{lead}</p>'
                 '<div class="mt-8 flex justify-center gap-4"><button type="button" aria-label="Get Started" class="rounded-lg bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950">Get Started</button>'
                 '<button type="button" aria-label="View Docs" class="rounded-lg border border-slate-700 px-6 py-3 text-sm font-semibold text-white">Read Spec</button></div></section>'
-                '<section class="grid grid-cols-1 md:grid-cols-3 gap-6">'
-                '<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">Local First</h2><p class="text-sm text-slate-400 mt-1">CPU vector & Typst speed.</p></div>'
-                '<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">Editable Outputs</h2><p class="text-sm text-slate-400 mt-1">Native DOCX, PPTX, XLSX, EDL.</p></div>'
-                '<div class="bg-[var(--op-surf)] border border-slate-800 rounded-xl p-6"><h2 class="font-bold">Critic Gate</h2><p class="text-sm text-slate-400 mt-1">Automated anti-slop validation.</p></div></section></main>'
+                f'<section class="grid grid-cols-1 md:grid-cols-3 gap-6">{feat_cards}</section></main>'
             )
 
         cards = [

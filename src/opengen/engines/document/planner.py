@@ -66,14 +66,28 @@ class DocumentPlanner:
         }
 
     @classmethod
+    def _gather_grounding_notes(cls, title: str, existing: Optional[str]) -> Optional[str]:
+        try:
+            from opengen.search.retriever import live_web_retriever
+            rep = live_web_retriever.ground_topic(title, engine_target="document", num_results=3)
+            if rep and rep.factual_digest:
+                return f"{existing or ''}\n\n[Web Grounding Digest]\n{rep.factual_digest}".strip()
+        except Exception:
+            pass
+        return existing
+
+    @classmethod
     def plan_report(
         cls,
         title: str,
         document_type: str = "report",
         page_target: int = 2,
         source_materials: Optional[str] = None,
+        enable_web_grounding: bool = False,
     ) -> Dict[str, Any]:
-        """Generates structured document content via LLM with Humanizer post-processing."""
+        """Generates structured document content via LLM with optional live web grounding."""
+        if enable_web_grounding:
+            source_materials = cls._gather_grounding_notes(title, source_materials)
         try:
             from opengen.providers.manager import provider_manager
         except Exception as err:

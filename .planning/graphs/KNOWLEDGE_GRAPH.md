@@ -2,33 +2,33 @@
 
 > Generated deterministically via AST Graphify Engine (GSD + Ponytail).
 
-- **Source Files:** 229 | **LOC:** 34,078 | **Est. Tokens:** ~405,250
-- **Nodes:** 1,585 | **Edges:** 3,379
+- **Source Files:** 229 | **LOC:** 34,283 | **Est. Tokens:** ~408,594
+- **Nodes:** 1,589 | **Edges:** 3,387
 
 | Subsystem | Files | LOC | Est. Tokens | Classes | Functions |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `engines/social` | 23 | 4,244 | 52,919 | 51 | 3 |
-| `engines/audio` | 23 | 3,880 | 46,654 | 27 | 10 |
-| `engines/document` | 30 | 3,894 | 45,449 | 32 | 2 |
-| `engines/motion` | 17 | 2,608 | 31,135 | 28 | 0 |
+| `engines/audio` | 23 | 3,899 | 47,030 | 27 | 10 |
+| `engines/document` | 30 | 3,897 | 45,614 | 32 | 2 |
+| `engines/motion` | 17 | 2,626 | 31,464 | 28 | 0 |
+| `engines/image` | 19 | 2,082 | 25,858 | 19 | 3 |
 | `root` | 4 | 2,308 | 25,334 | 24 | 8 |
-| `engines/image` | 19 | 2,034 | 25,013 | 19 | 3 |
 | `creative` | 10 | 1,825 | 23,141 | 13 | 7 |
-| `engines/presentation` | 13 | 1,736 | 19,992 | 15 | 1 |
+| `engines/presentation` | 13 | 1,745 | 20,131 | 15 | 1 |
 | `orchestrator` | 7 | 1,541 | 19,665 | 23 | 4 |
 | `graph` | 8 | 1,234 | 15,247 | 10 | 2 |
-| `cli` | 2 | 938 | 13,588 | 1 | 45 |
+| `cli` | 2 | 964 | 13,956 | 1 | 46 |
 | `hardware` | 11 | 1,116 | 13,177 | 14 | 8 |
 | `api` | 3 | 1,246 | 12,369 | 34 | 56 |
-| `engines/handwriting` | 11 | 906 | 9,940 | 9 | 0 |
+| `engines/handwriting` | 11 | 908 | 9,967 | 9 | 0 |
 | `providers` | 5 | 907 | 9,915 | 1 | 8 |
 | `mcp` | 2 | 846 | 8,763 | 0 | 44 |
 | `domain` | 10 | 701 | 7,362 | 50 | 9 |
 | `search` | 9 | 644 | 6,965 | 9 | 0 |
-| `engines/ui` | 3 | 432 | 6,378 | 1 | 2 |
+| `engines/ui` | 3 | 452 | 6,740 | 1 | 2 |
 | `skillopt` | 3 | 227 | 3,061 | 2 | 1 |
+| `engines/spreadsheet` | 2 | 222 | 2,880 | 1 | 0 |
 | `brand` | 3 | 219 | 2,453 | 2 | 0 |
-| `engines/spreadsheet` | 2 | 162 | 2,147 | 1 | 0 |
 | `security` | 5 | 174 | 1,873 | 3 | 2 |
 | `queue` | 3 | 168 | 1,804 | 2 | 1 |
 | `telemetry` | 2 | 72 | 771 | 1 | 0 |
@@ -36,14 +36,14 @@
 
 ## Key Classes & Entrypoints
 - `src/opengen/engines/motion/engine.py:31` **`MotionEngine`** (__init__, generate_ad_video, reframe_footage, generate_ad_from_folder, audit_timeline, jump_cut_talking_head)
-- `src/opengen/engines/image/engine.py:77` **`ImageEngine`** (__init__, generate_image, _fallback_raster_route, edit_image, composite_product_shadow, isolate_product)
+- `src/opengen/engines/image/engine.py:81` **`ImageEngine`** (__init__, generate_image, _fallback_raster_route, edit_image, composite_product_shadow, isolate_product)
 - `src/opengen/engines/social/engine.py:31` **`SocialMediaEngine`** (__init__, generate_batch, _generate_safezone_batch, get_review_gate, review_manifest, approve_reels)
 - `src/opengen/client.py:1987` **`OpenGenClient`** (__init__, job_store, job_store, _make_provider_manager, _evaluate_harness_safe, _record_completed_job)
 - `src/opengen/engines/document/engine.py:21` **`DocumentEngine`** (generate_document, validate_and_heal, create_report, compile_typst, compile_catalog_typst, compile_reference_to_typst_catalog)
+- `src/opengen/engines/spreadsheet/engine.py:12` **`SpreadsheetEngine`** (has_openpyxl, _write_xlsx, _enhance_sheet_analytics, _write_csv, create_workbook, plan_and_create)
 - `src/opengen/orchestrator/orchestrator.py:62` **`AIOrchestrator`** (__init__, chat, _smart_title, _infer_tools_from_prompt, _build_deterministic_summary, _resolve_artifact_refs)
 - `src/opengen/engines/handwriting/engine.py:24` **`HandwritingEngine`** (__init__, generate_handwriting, _wrap_text_to_margins, _create_synthetic_paper, export_vector_strokes_svg)
 - `src/opengen/engines/presentation/engine.py:19` **`PresentationEngine`** (__init__, generate_presentation, generate_bento_presentation, compile_marp_presentation, regenerate_slide)
-- `src/opengen/engines/spreadsheet/engine.py:12` **`SpreadsheetEngine`** (has_openpyxl, _write_xlsx, _enhance_sheet_analytics, _write_csv, create_workbook)
 - `src/opengen/engines/ui/engine.py:13` **`UIEngine`** (generate_bento_dashboard, _auto_heal_html, generate_page, _render_archetype_fallback)
 - `src/opengen/engines/audio/engine.py:21` **`AudioEngine`** (generate_speech, master_voice_track)
 - `src/opengen/client.py:1027` **`MotionClient`** (__init__, _make_engine, create_ad, reframe, audit, list_templates)

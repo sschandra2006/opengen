@@ -34,7 +34,9 @@ class GlyphVariantBank:
         if env_font and Path(env_font).exists():
             return env_font
 
+        from opengen.config import settings
         search_dirs = [
+            settings.DATA_DIR / "fonts",
             Path.cwd() / "assets" / "fonts",
             Path(__file__).resolve().parents[4] / "assets" / "fonts",
             Path("C:/Windows/Fonts"),
@@ -47,7 +49,7 @@ class GlyphVariantBank:
                 cand = directory / name
                 if cand.exists():
                     return str(cand)
-            if directory.name == "fonts" and directory.parent.name == "assets":
+            if directory.name == "fonts" and directory.parent.name in {"assets", "data"}:
                 any_ttf = next(directory.glob("*.ttf"), None)
                 if any_ttf:
                     return str(any_ttf)

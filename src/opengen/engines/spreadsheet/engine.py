@@ -156,3 +156,63 @@ class SpreadsheetEngine:
             "is_fallback": bool(reason),
             "fallback_reason": reason,
         }
+
+    @classmethod
+    def plan_and_create(
+        cls,
+        title: str,
+        prompt: str,
+        output_path: Optional[str] = None,
+        enable_web_grounding: bool = False,
+    ) -> Dict[str, Any]:
+        """Plans structured sheets via LLM + optional grounding, with topic-aware deterministic fallback."""
+        notes = ""
+        if enable_web_grounding:
+            try:
+                from opengen.search.retriever import live_web_retriever
+                rep = live_web_retriever.ground_topic(prompt, engine_target="spreadsheet", num_results=2)
+                if rep and rep.factual_digest:
+                    notes = f"\n\nGrounded facts:\n{rep.factual_digest[:1200]}"
+            except Exception:
+                pass
+
+        planned_sheets: Optional[List[Dict[str, Any]]] = None
+        is_fallback = False
+        fallback_reason: Optional[str] = None
+        try:
+            from pydantic import BaseModel, Field
+            from opengen.providers.manager import provider_manager
+
+            class _SheetSpec(BaseModel):
+                name: str
+                headers: List[str] = Field(default_factory=list)
+                rows: List[List[Any]] = Field(default_factory=list)
+
+            class _WorkbookPlan(BaseModel):
+                sheets: List[_SheetSpec] = Field(default_factory=list)
+
+            plan, _ = provider_manager.generate_structured(
+                prompt=f"Create multi-row numeric table sheets for '{title}': {prompt}{notes}",
+                response_model=_WorkbookPlan,
+                system_prompt="Return ONLY compact JSON matching _WorkbookPlan with real numeric values where helpful.",
+                task_complexity="small",
+            )
+            if plan.sheets:
+                planned_sheets = [{"name": s.name, "headers": s.headers, "rows": s.rows} for s in plan.sheets]
+        except Exception:
+            planned_sheets = None
+
+        if not planned_sheets:
+            is_fallback = True
+            fallback_reason = "llm_unavailable_deterministic_sheet_template"
+            planned_sheets = [{
+                "name": "Overview",
+                "headers": ["Category", "Target", "Actual", "Variance"],
+                "rows": [["Phase 1", 100, 95, -5], ["Phase 2", 150, 162, 12], ["Phase 3", 200, 210, 10]],
+            }]
+
+        res = cls.create_workbook(title=title, sheets=planned_sheets, output_path=output_path)
+        if is_fallback:
+            res["is_fallback"] = True
+            res["fallback_reason"] = res.get("fallback_reason") or fallback_reason
+        return res

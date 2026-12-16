@@ -156,3 +156,9 @@
 - [x] Wired `ToolchainBootstrapper.resolve_binary(...)` across `TypstCompiler`, `RasterVectorizer` (vtracer CLI fallback), `Forma3DAdapter`, `BlenderFreeMoCapBridge`, `ExplainerBridges` (`manim`, `remotion`), and `CapabilityMatrix._probe_nvenc`
 - [x] Added optional `WhisperX` phoneme-aligned word timing + `faster-whisper` native `seg.words` tier to `LocalAudioTranscriber` (with `align_words_syllable` fallback)
 - [x] Surfaced `remotion`, `whisperx`, `f5_tts`, and `vtracer_py` capability flags in `CapabilityMatrix.snapshot()` and verified full local `cu126` CUDA + bootstrapped tools + optional extras
+
+## Phase 38–42: Cross-Engine Parity, CLIP Prompt Budget, F5-TTS Cloning & CLI Doctor [COMPLETE]
+- [x] Moved `should_auto_ground_image` before `OpticalPromptDirector.expand_prompt`, added `compact=True` 77-token mode for local SD-Turbo (`num_steps=3` + `seed`), and retained auto-grounding on named-entity prompts
+- [x] Wired `F5TTSAdapter` into `AudioEngine.generate_speech` for real CUDA zero-shot voice cloning and upgraded `GenerativeMusicAdapter` multi-layer chord/bass synth
+- [x] Fixed `UIEngine.generate_page` to dispatch sections into true multi-archetype renderers and upgraded `DiagramEngine` to multi-row flowchart & layered vertical topologies
+- [x] Added `enable_web_grounding` to `DocumentPlanner`/`PresentationPlanner`, prioritized LibreOffice `soffice` before Word COM in `DocumentRenderer`, added `SpreadsheetEngine.plan_and_create`, `GenerativeVideoAdapter` ComfyUI video queueing, `DATA_DIR/fonts` handwriting lookup, and `opengen doctor` CLI

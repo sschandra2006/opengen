@@ -5,6 +5,7 @@ Supports models like stabilityai/sdxl-turbo, stabilityai/sd-turbo, or any local 
 """
 import io
 import logging
+import os
 from typing import Tuple, Optional
 from opengen.config import settings
 from opengen.domain.image import ImageRequest
@@ -26,8 +27,8 @@ DIMENSION_MAP = {
 class LocalDiffusersAdapter(AbstractImageProvider):
     """Adapter for running local Hugging Face diffusion models on GPU."""
 
-    def __init__(self, model_id: str = "stabilityai/sd-turbo"):
-        self.model_id = model_id
+    def __init__(self, model_id: Optional[str] = None):
+        self.model_id = model_id or os.getenv("OPENGEN_LOCAL_IMAGE_MODEL", "stabilityai/sd-turbo")
         self._pipe = None
 
     def _load_pipeline(self):
@@ -76,9 +77,14 @@ class LocalDiffusersAdapter(AbstractImageProvider):
         w, h, _, _ = hardware_governor.get_image_plan(raw_w, raw_h)
 
         logger.info(f"Generating local image with prompt: {request.prompt[:80]}... ({w}x{h})")
-        # For turbo models, 1-4 steps is optimal; for standard, 20-30 steps
-        num_steps = 1 if "turbo" in self.model_id.lower() else 20
-        guidance = 0.0 if "turbo" in self.model_id.lower() else 7.5
+        is_turbo = "turbo" in self.model_id.lower()
+        default_steps = 3 if is_turbo else 20
+        try:
+            env_steps = int(os.getenv("OPENGEN_LOCAL_TURBO_STEPS", str(default_steps)))
+        except ValueError:
+            env_steps = default_steps
+        num_steps = max(1, min(6, env_steps)) if is_turbo else default_steps
+        guidance = 0.0 if is_turbo else 7.0
 
         generator_kwargs = {
             "prompt": request.prompt,
@@ -87,6 +93,10 @@ class LocalDiffusersAdapter(AbstractImageProvider):
             "num_inference_steps": num_steps,
             "guidance_scale": guidance,
         }
+        if request.seed is not None:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            generator_kwargs["generator"] = torch.Generator(device=device).manual_seed(int(request.seed))
         if request.negative_prompt and guidance > 1.0:
             generator_kwargs["negative_prompt"] = request.negative_prompt
 

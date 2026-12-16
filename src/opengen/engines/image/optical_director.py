@@ -44,11 +44,14 @@ class OpticalPromptDirector:
         preset_type: str = "product_macro",
         lighting_type: str = "commercial_studio",
         reserve_negative_space: bool = True,
-        brand: Optional[BrandKitSpec] = None
+        brand: Optional[BrandKitSpec] = None,
+        compact: bool = False,
     ) -> str:
         """
         Expands raw user prompt with physical optics, studio lighting,
         and optional 60/40 negative space composition.
+        When `compact=True` (77-token CLIP models like SD-Turbo), preserves the subject
+        verbatim at the front and adds concise camera cues that fit within ~65 tokens.
         """
         if style in ["vector_illustration", "svg", "minimal"]:
             # For vector/icon styles, enforce clean geometry
@@ -59,6 +62,15 @@ class OpticalPromptDirector:
             if brand:
                 vector_tokens += f" Strict brand palette: {brand.colorPalette.primary}, {brand.colorPalette.surfaceCard}."
             return vector_tokens
+
+        if compact:
+            # Keep user subject + visual tags at token 0 so 77-token CLIP never truncates them
+            subject_words = raw_prompt.strip().split()
+            if len(subject_words) > 54:
+                subject_trim = " ".join(subject_words[:54])
+                return f"{subject_trim}, crisp natural lighting, 85mm prime, high detail"
+            lens_hint = "85mm f/1.8 prime" if preset_type == "portrait" else "50mm prime, sharp focus"
+            return f"{raw_prompt.strip()}, {lens_hint}, natural texture, realistic lighting"
 
         optics = cls.FOCAL_LENGTH_PRESETS.get(preset_type, cls.FOCAL_LENGTH_PRESETS["product_macro"])
         lighting = cls.LIGHTING_PRESETS.get(lighting_type, cls.LIGHTING_PRESETS["commercial_studio"])

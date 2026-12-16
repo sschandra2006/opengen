@@ -737,6 +737,7 @@
     "html",
     "opengen.engines.ui.design_worlds",
     "pathlib",
+    "textwrap",
     "typing"
   ],
   "src/opengen/engines/image/engine.py": [
@@ -814,6 +815,7 @@
     "opengen.domain.image",
     "opengen.engines.image.providers.base",
     "opengen.hardware.governor",
+    "os",
     "typing"
   ],
   "src/opengen/engines/image/providers/openai_dalle.py": [

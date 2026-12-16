@@ -928,5 +928,31 @@ def jobs_feedback(
     console.print(f"[bold green]Recorded CSAT feedback:[/bold green] engine={res['engine']} score={res['csat_100']} decayed_csat={res['decayed_engine_csat']}")
 
 
+@app.command("doctor")
+def doctor():
+    """Audits active Python interpreter, CUDA/optional packages, binaries, services, and API key status."""
+    import os
+    import sys
+    from opengen.hardware.capabilities import CapabilityMatrix
+
+    caps = CapabilityMatrix.refresh()
+    table = Table(title="OpenGen Environment Doctor")
+    table.add_column("Category")
+    table.add_column("Item")
+    table.add_column("Status")
+
+    table.add_row("Runtime", "Python", f"{sys.version.split()[0]} ({sys.executable})")
+    for pkg, ok in caps.get("packages", {}).items():
+        table.add_row("Package", pkg, "[green]available[/green]" if ok else "[yellow]missing[/yellow]")
+    for bin_name, ok in caps.get("binaries", {}).items():
+        table.add_row("Binary", bin_name, "[green]ready[/green]" if ok else "[dim]not found[/dim]")
+    for svc, ok in caps.get("services", {}).items():
+        table.add_row("Service", svc, "[green]online[/green]" if ok else "[yellow]offline[/yellow]")
+    for key_name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "TOGETHER_API_KEY", "RECRAFT_API_KEY"):
+        is_set = bool(os.getenv(key_name, "").strip())
+        table.add_row("API Key", key_name, "[green]configured[/green]" if is_set else "[dim]empty[/dim]")
+    console.print(table)
+
+
 if __name__ == "__main__":
     app()

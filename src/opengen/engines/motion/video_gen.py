@@ -41,6 +41,24 @@ class GenerativeVideoAdapter:
             except Exception:
                 pass
 
+        # Attempt 1.5: Live Local ComfyUI AnimateDiff / LTX / Wan custom workflow endpoint if running
+        comfy_url = os.getenv("OPENGEN_COMFY_VIDEO_URL", "").strip()
+        if not comfy_url:
+            from opengen.engines.image.providers.local_comfy import LocalComfyUIAdapter
+            comfy = LocalComfyUIAdapter()
+            if comfy.is_available(timeout_sec=0.8) and os.getenv("OPENGEN_COMFY_VIDEO_WORKFLOW", "").strip():
+                comfy_url = f"{comfy.base_url}/prompt"
+        if comfy_url and os.getenv("OPENGEN_COMFY_VIDEO_WORKFLOW", "").strip():
+            try:
+                import json
+                wf_raw = os.getenv("OPENGEN_COMFY_VIDEO_WORKFLOW", "").replace("__PROMPT__", prompt.replace('"', '\\"'))
+                with httpx.Client(timeout=60.0) as client:
+                    r = client.post(comfy_url, json={"prompt": json.loads(wf_raw)})
+                    r.raise_for_status()
+                    return {"file_path": str(out_p), "backend": "comfyui_video_queued", "prompt_id": r.json().get("prompt_id"), "is_fallback": False, "fallback_reason": None}
+            except Exception:
+                pass
+
         # Deterministic kinetic MP4 fallback via MotionSubprocessAdapter
         from opengen.engines.motion.adapter import MotionSubprocessAdapter
         from opengen.engines.motion.ad_director import AdDirectorAgent

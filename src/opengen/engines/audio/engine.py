@@ -56,26 +56,40 @@ class AudioEngine:
         cls.last_is_fallback = False
         cls.last_fallback_reason = None
 
-        # Attempt 0: Chatterbox expressive human TTS (GPU + chatterbox installed)
+        # Attempt 0: Chatterbox expressive human TTS -> F5-TTS zero-shot voice cloning
         clone_skipped = False
         try:
             from opengen.engines.audio.chatterbox_adapter import ChatterboxAdapter
             if ChatterboxAdapter.is_available():
                 raw_wav = str(out_file.with_name(f"{out_file.stem}_cb.wav"))
-                ChatterboxAdapter.synthesize(
-                    script,
-                    raw_wav,
-                    audio_prompt_path=audio_prompt_path,
-                )
+                ChatterboxAdapter.synthesize(script, raw_wav, audio_prompt_path=audio_prompt_path)
                 raw_out = raw_wav
                 generated = True
                 logger.info("Speech generated via Chatterbox expressive TTS.")
-            elif audio_prompt_path:
-                clone_skipped = True
         except Exception as cb_err:
-            if audio_prompt_path:
-                clone_skipped = True
             logger.debug(f"Chatterbox skipped: {cb_err}")
+
+        # Attempt 0.25: F5-TTS zero-shot voice cloning when reference audio exists
+        if not generated and audio_prompt_path:
+            if os.path.exists(audio_prompt_path):
+                try:
+                    from opengen.engines.audio.f5_tts_adapter import F5TTSAdapter
+                    if F5TTSAdapter.is_available():
+                        raw_wav = str(out_file.with_name(f"{out_file.stem}_f5.wav"))
+                        f5_res = F5TTSAdapter.synthesize(script, raw_wav, ref_audio_path=audio_prompt_path)
+                        if not f5_res.get("is_fallback") and os.path.exists(f5_res.get("file_path", "")):
+                            raw_out = f5_res["file_path"]
+                            generated = True
+                            logger.info("Speech voice-cloned via F5-TTS adapter.")
+                        else:
+                            clone_skipped = True
+                    else:
+                        clone_skipped = True
+                except Exception as f5_err:
+                    clone_skipped = True
+                    logger.debug(f"F5-TTS cloning skipped: {f5_err}")
+            else:
+                clone_skipped = True
 
         # Attempt 0.5: Kokoro ONNX fast local CPU TTS
         if not generated:

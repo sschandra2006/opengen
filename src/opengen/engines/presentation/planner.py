@@ -43,9 +43,18 @@ class PresentationPlanner:
         theme_name: str = "modern_corporate",
         source_materials: Optional[str] = None,
         use_bento: bool = False,
-        subgraph_context: Optional[str] = None
+        subgraph_context: Optional[str] = None,
+        enable_web_grounding: bool = False,
     ) -> PresentationDeckSpec:
         logger.info(f"Planning {slide_count}-slide presentation for topic: '{topic}' (bento={use_bento})")
+        if enable_web_grounding:
+            try:
+                from opengen.search.retriever import live_web_retriever
+                rep = live_web_retriever.ground_topic(topic, engine_target="presentation", num_results=3)
+                if rep and rep.factual_digest:
+                    source_materials = f"{source_materials or ''}\n\n[Web Grounding]\n{rep.factual_digest}".strip()
+            except Exception:
+                pass
 
         if use_bento:
             system_prompt = (

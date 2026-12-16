@@ -66,12 +66,16 @@ def should_auto_ground_image(prompt: str, enable_web_grounding: Optional[bool], 
     if any(w in low for w in _PRIVACY_EXCLUSION_WORDS):
         return False
     has_visuals = sum(
-        1 for w in ("hair", "eyes", "wearing", "shirt", "blazer", "background", "lighting", "palette")
+        1 for w in ("hair", "eyes", "wearing", "shirt", "blazer", "uniform", "background", "lighting", "palette", "cel")
         if w in low
-    ) >= 2
-    if has_visuals:
+    )
+    has_named_entity = bool(re.search(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}\b", prompt))
+    is_character_intent = bool(re.search(r"\b(character|anime|cosplay|manga|portrait of|appearance of|actor|singer)\b", low))
+    if has_visuals >= 5:
         return False
-    return bool(re.search(r"\b(character|anime|cosplay|manga|portrait of|appearance of|actor|singer)\b", low))
+    if is_character_intent and (has_visuals < 2 or has_named_entity):
+        return True
+    return False
 
 
 class ImageEngine:
@@ -92,22 +96,6 @@ class ImageEngine:
         if len(request.prompt) > 4000:
             raise ValueError("Image generation prompt exceeds maximum length of 4000 characters.")
 
-        # Expand prompt with camera optics & lighting physics for raster photorealistic renders only
-        if request.apply_optical_physics and request.output_format != "svg" and request.style in ["photorealistic", "realistic"]:
-            from opengen.brand.store import brand_kit_store
-            brand = brand_kit_store.get_brand(request.brand_id) if request.brand_id else None
-            if not request.prompt.startswith("Commercial photography of"):
-                request.prompt = OpticalPromptDirector.expand_prompt(
-                    raw_prompt=request.prompt,
-                    style=request.style,
-                    reserve_negative_space=request.reserve_negative_space,
-                    brand=brand
-                )
-
-        # Inject standard anti-slop negative constraints if not provided
-        if not request.negative_prompt:
-            request.negative_prompt = OpticalPromptDirector.get_negative_prompt(request.style)
-
         if output_dir is not None:
             out_dir = Path(output_dir)
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -116,8 +104,7 @@ class ImageEngine:
 
         # Modality Interceptor: Guard against LLM identifiers passed as image generation providers/models
         if request.provider_preference:
-            sanitized = sanitize_image_provider(request.provider_preference, request.output_format)
-            request.provider_preference = sanitized
+            request.provider_preference = sanitize_image_provider(request.provider_preference, request.output_format)
 
         target_provider = sanitize_image_provider(request.provider_preference, request.output_format)
         if not request.provider_preference and target_provider == "flux":
@@ -125,7 +112,7 @@ class ImageEngine:
             if caps.get("packages", {}).get("torch_cuda") and caps.get("packages", {}).get("diffusers"):
                 target_provider = "local"
 
-        # Grounding: Enrich character and entity concepts with live web reference tags
+        # Grounding BEFORE optical expansion so subject/character tags fit inside 77-token CLIP window
         if should_auto_ground_image(request.prompt, request.enable_web_grounding, request.output_format):
             try:
                 from opengen.search.retriever import live_web_retriever
@@ -136,6 +123,24 @@ class ImageEngine:
                     logger.info(f"Enriched prompt with grounded visual tags: {tag_str}")
             except Exception as e:
                 logger.warning(f"Web grounding enrichment bypassed: {e}")
+
+        # Expand prompt with camera optics & lighting physics for raster photorealistic renders only
+        if request.apply_optical_physics and request.output_format != "svg" and request.style in ["photorealistic", "realistic"]:
+            from opengen.brand.store import brand_kit_store
+            brand = brand_kit_store.get_brand(request.brand_id) if request.brand_id else None
+            if not request.prompt.startswith("Commercial photography of"):
+                is_local_clip = target_provider in {"local", "diffusers", "gpu"}
+                request.prompt = OpticalPromptDirector.expand_prompt(
+                    raw_prompt=request.prompt,
+                    style=request.style,
+                    reserve_negative_space=request.reserve_negative_space,
+                    brand=brand,
+                    compact=is_local_clip,
+                )
+
+        # Inject standard anti-slop negative constraints if not provided
+        if not request.negative_prompt:
+            request.negative_prompt = OpticalPromptDirector.get_negative_prompt(request.style)
 
         prompt_hash = ImageCache.compute_hash(
             request.prompt,

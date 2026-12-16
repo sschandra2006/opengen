@@ -22,65 +22,23 @@ class DocumentRenderer:
     @classmethod
     def convert_docx_to_pdf(cls, docx_path: str, output_pdf_path: str) -> str:
         import tempfile
+        from opengen.hardware.bootstrap import ToolchainBootstrapper
+
         docx_abs = str(Path(docx_path).resolve())
         pdf_abs = str(Path(output_pdf_path).resolve())
         Path(pdf_abs).parent.mkdir(parents=True, exist_ok=True)
 
-        # Attempt 1: Native Windows Word COM automation
-        if os.name == "nt":
-            word = None
-            doc = None
-            try:
-                import win32com.client
-                import pythoncom
-                pythoncom.CoInitialize()
-                word = win32com.client.Dispatch("Word.Application")
-                word.Visible = False
-                word.DisplayAlerts = False
-
-                doc = word.Documents.Open(docx_abs)
-                # 17 = wdFormatPDF
-                doc.SaveAs(pdf_abs, FileFormat=17)
-                doc.Close(SaveChanges=False)
-                doc = None
-                word.Quit()
-                word = None
-
-                if Path(pdf_abs).exists() and Path(pdf_abs).stat().st_size > 0:
-                    logger.info(f"DOCX successfully converted to PDF via Word COM: {pdf_abs}")
-                    return pdf_abs
-            except Exception as e:
-                logger.debug(f"Word COM conversion not available: {e}")
-            finally:
-                if doc is not None:
-                    try:
-                        doc.Close(SaveChanges=False)
-                    except Exception:
-                        pass
-                if word is not None:
-                    try:
-                        word.Quit()
-                    except Exception:
-                        pass
-                try:
-                    import pythoncom
-                    pythoncom.CoUninitialize()
-                except Exception:
-                    pass
-
-        # Attempt 2: Headless LibreOffice
-        soffice_cmd = shutil.which("soffice") or shutil.which("libreoffice")
+        # Attempt 1: Headless LibreOffice (thread-safe, avoids Windows Word COM RPC instability)
+        soffice_cmd = ToolchainBootstrapper.resolve_binary("soffice") or ToolchainBootstrapper.resolve_binary("libreoffice")
         if not soffice_cmd and os.name == "nt":
             for p in [
                 r"C:\Program Files\LibreOffice\program\soffice.exe",
-                r"C:\Program Files (x86)\LibreOffice\program\soffice.exe"
+                r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
             ]:
                 if Path(p).exists():
                     soffice_cmd = p
                     break
-
         if soffice_cmd:
-            import tempfile
             try:
                 with tempfile.TemporaryDirectory(prefix="opengen_lo_") as lo_out_dir:
                     cmd = [soffice_cmd, "--headless", "--convert-to", "pdf", docx_abs, "--outdir", lo_out_dir]
@@ -93,7 +51,38 @@ class DocumentRenderer:
             except Exception as e:
                 logger.warning(f"LibreOffice conversion failed: {e}")
 
-        # Fallback: PyMuPDF readable PDF fallback if external office suites are unavailable
+        # Attempt 2: Opt-in Windows Word COM automation when LibreOffice is absent
+        if os.name == "nt" and os.getenv("OPENGEN_ENABLE_WORD_COM", "0") == "1":
+            word, doc = None, None
+            try:
+                import win32com.client, pythoncom
+                pythoncom.CoInitialize()
+                word = win32com.client.Dispatch("Word.Application")
+                word.Visible = False
+                word.DisplayAlerts = False
+                doc = word.Documents.Open(docx_abs)
+                doc.SaveAs(pdf_abs, FileFormat=17)
+                doc.Close(SaveChanges=False)
+                doc = None
+                word.Quit()
+                word = None
+                if Path(pdf_abs).exists() and Path(pdf_abs).stat().st_size > 0:
+                    return pdf_abs
+            except Exception as e:
+                logger.debug(f"Word COM conversion not available: {e}")
+            finally:
+                for obj, action in ((doc, lambda o: o.Close(SaveChanges=False)), (word, lambda o: o.Quit())):
+                    if obj is not None:
+                        try:
+                            action(obj)
+                        except Exception:
+                            pass
+                try:
+                    import pythoncom
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+
         logger.warning("No native Office renderer succeeded; generating fallback PDF structure.")
         cls._create_fallback_pdf(docx_abs, pdf_abs)
         return pdf_abs

@@ -24,16 +24,21 @@ class GenerativeMusicAdapter:
         sr = 22050
         n = max(sr, int(sr * max(1.0, min(60.0, duration))))
         t = np.linspace(0.0, n / sr, n, endpoint=False)
-        chords = {
-            "energetic": (220.0, 277.18, 329.63, 440.0),
-            "dramatic": (146.83, 174.61, 220.0, 293.66),
-            "ambient": (174.61, 220.0, 261.63, 349.23),
+        progressions = {
+            "energetic": ([110.0, 130.81, 146.83, 164.81], 2.0),
+            "dramatic": ([98.0, 110.0, 87.31, 82.41], 1.5),
+            "ambient": ([110.0, 146.83, 130.81, 123.47], 1.0),
         }
-        freqs = chords.get(mood.lower(), chords["ambient"])
+        roots, pulse_hz = progressions.get(mood.lower(), progressions["ambient"])
+        bar_len = max(1, n // len(roots))
         sig = np.zeros_like(t)
-        for idx, f in enumerate(freqs):
-            lfo = 0.7 + 0.3 * np.sin(2.0 * np.pi * (0.18 + idx * 0.05) * t)
-            sig += (0.22 / len(freqs)) * lfo * np.sin(2.0 * np.pi * f * t)
+        for idx, root in enumerate(roots):
+            s_i, e_i = idx * bar_len, (idx + 1) * bar_len if idx < len(roots) - 1 else n
+            seg_t = t[s_i:e_i]
+            bass = 0.24 * np.sin(2.0 * np.pi * root * seg_t)
+            chord = sum(0.10 * np.sin(2.0 * np.pi * (root * mult) * seg_t) for mult in (2.0, 2.5, 3.0))
+            arp_env = 0.65 + 0.35 * np.sin(2.0 * np.pi * pulse_hz * seg_t)
+            sig[s_i:e_i] = bass + chord * arp_env
 
         fade_n = min(n // 4, int(sr * 0.4))
         if fade_n > 0:
