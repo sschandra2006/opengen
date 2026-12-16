@@ -6,7 +6,6 @@ import logging
 import re
 from typing import Tuple, List, Dict, Any, Optional
 import httpx
-from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +37,15 @@ class WebPageScraper:
     @classmethod
     def parse_html(cls, html_content: str, max_chars: int = 4000) -> Tuple[str, List[Dict[str, Any]]]:
         """Parses raw HTML string into clean readable text and tabular records."""
+        try:
+            from bs4 import BeautifulSoup
+        except ImportError:
+            clean = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", " ", html_content, flags=re.I | re.S)
+            clean = re.sub(r"<[^>]+>", "\n", clean)
+            lines = [line.strip() for line in clean.splitlines() if line.strip()]
+            out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+            return (out[:max_chars] + "\n...[truncated]") if len(out) > max_chars else out, []
+
         soup = BeautifulSoup(html_content, "html.parser")
 
         # 1. Strip script, style, nav, footer, header tags
