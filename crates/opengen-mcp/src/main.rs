@@ -1,4 +1,4 @@
-use opengen_core::{humanize_prose_impl, scan_ai_tells_impl};
+use _native::{humanize_prose_impl, scan_ai_tells_impl};
 use serde_json::{json, Value};
 use std::env;
 use std::fs;

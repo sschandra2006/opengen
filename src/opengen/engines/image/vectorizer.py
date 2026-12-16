@@ -44,10 +44,10 @@ class RasterVectorizer:
         try:
             import vtracer
             inp_path = str(image_input) if isinstance(image_input, (str, Path)) else None
-            if inp_path and output_svg_path:
+            if inp_path and output_svg_path and hasattr(vtracer, "convert_image_to_svg_py"):
                 vtracer.convert_image_to_svg_py(inp_path, str(output_svg_path))
                 return Path(output_svg_path).read_text(encoding="utf-8")
-        except ImportError:
+        except Exception:
             pass
 
         # Load image with PIL
