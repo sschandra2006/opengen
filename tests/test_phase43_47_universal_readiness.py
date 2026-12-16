@@ -86,6 +86,7 @@ def test_three_layer_routing_and_remote_endpoint_guard(monkeypatch):
         assert route_frontier == "anthropic/claude-3-5-sonnet"
 
     mgr = ProviderManager()
+    monkeypatch.setattr(settings, "REMOTE_BASE_URL", "https://remote.example.com")
     assert mgr._is_remote_endpoint_target("remote/custom-model") is True
     assert mgr._is_fallback_configured("ollama/qwen3:8b") is True
     assert mgr._is_fallback_configured("openai/gpt-4o", api_key="") is True or settings.OPENAI_API_KEY is None

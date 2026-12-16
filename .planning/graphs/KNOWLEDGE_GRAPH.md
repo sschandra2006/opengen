@@ -2,7 +2,7 @@
 
 > Generated deterministically via AST Graphify Engine (GSD + Ponytail).
 
-- **Source Files:** 233 | **LOC:** 35,098 | **Est. Tokens:** ~419,732
+- **Source Files:** 233 | **LOC:** 35,100 | **Est. Tokens:** ~419,761
 - **Nodes:** 1,624 | **Edges:** 3,473
 
 | Subsystem | Files | LOC | Est. Tokens | Classes | Functions |
@@ -19,7 +19,7 @@
 | `graph` | 8 | 1,239 | 15,286 | 10 | 2 |
 | `cli` | 2 | 1,013 | 14,714 | 1 | 47 |
 | `hardware` | 11 | 1,168 | 13,982 | 14 | 9 |
-| `providers` | 7 | 1,186 | 13,599 | 7 | 11 |
+| `providers` | 7 | 1,188 | 13,628 | 7 | 11 |
 | `api` | 3 | 1,246 | 12,369 | 34 | 56 |
 | `engines/handwriting` | 11 | 908 | 9,967 | 9 | 0 |
 | `search` | 11 | 863 | 9,874 | 13 | 0 |

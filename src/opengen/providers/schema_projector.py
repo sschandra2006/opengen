@@ -73,7 +73,9 @@ class TieredSchemaProjector:
                 task_complexity="trivial_local",
                 prefer_local_for_small=False,
             )
-            return hydrator(flat_obj), report, tier
+            if isinstance(flat_obj, flat_model):
+                return hydrator(flat_obj), report, tier
+            return flat_obj, report, "canonical"
 
         full_obj, report = provider_mgr.generate_structured(
             prompt=prompt,
