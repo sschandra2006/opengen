@@ -302,5 +302,22 @@ ENGINE_TOOLS: List[Dict[str, Any]] = [
                 "required": ["title", "sheets"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_code",
+            "description": "Write or patch syntax-verified source code inside a sandboxed directory (execution requires explicit opt-in).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Relative target file path"},
+                    "content": {"type": "string", "description": "Source code content"},
+                    "diff_text": {"type": "string", "description": "Optional unified diff patch"},
+                    "language": {"type": "string", "default": "python"}
+                },
+                "required": ["path"]
+            }
+        }
     }
 ]

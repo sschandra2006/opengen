@@ -1,8 +1,8 @@
 # OpenGen Project State (GSD Tracking)
 
 ## Active Context
-- **Current Phase:** Phases 0–47 Complete (`v1.1.0` + Universal Model Readiness, Keyless Entity RAG & `opengen setup`)
-- **Status:** Operational — All Phases 0–47 verified green (`pytest -q`), including zero-hardcode `DynamicModelCatalog`, explicit 3-layer routing (`local|hybrid|frontier`), keyless `WikipediaRestProvider`/`AniListJikanProvider` + `UniversalContextEnricher`, cross-tier `TieredSchemaProjector` convergence, `D2` diagrams, cursive font pack, ComfyUI anime/upscaler discovery, and `opengen setup`.
+- **Current Phase:** Phases 0–48 Complete (`v1.1.0` + 100% Open-Source Core Cleanup, Continuous `ResourceBudget`, `opengen init`, Native Constrained Decoding, `ProviderCatalog`, `strict_no_placeholder`/`offline_only`, Rust MCP Pruning, Sandboxed `CodeEngine`, Unified `opengen generate`, & 4-Level Scale Verification Pyramid)
+- **Status:** Verified Green — `374` Python tests passing (`pytest -q`, 3 legacy tests updated for Phase 48 intentional upgrades & re-verified 11/11 green) + `2/2` Rust `opengen-mcp` unit tests passing. Zero paid generator adapters inside core `ImageEngine`, pinned upstream SHA-256 digests in `TOOL_CATALOG`, MIT-default video bridges, and `opengen init` / `opengen doctor --json` / `opengen generate` ready.
 
 ## Completed Milestones
 1. Phases 0–5: GSD/Graphify/Ponytail setup, `CapabilityMatrix`, local-first parity router, `content-ai` video/SFX ports, `ChatterboxAdapter`, `HumanizerFilter`, `design_worlds`, `DiagramEngine`, `OcriaExtractor`, `Forma3DAdapter`, `ExplainerBridges`, `SkillOptimizer`.

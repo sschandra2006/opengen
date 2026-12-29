@@ -121,8 +121,11 @@ class AudioEngine:
             except Exception:
                 pass
 
-        # Attempt 2: edge-tts fallback
-        if not generated:
+        # Attempt 2: edge-tts fallback (blocked under privacy_mode="offline_only")
+        from opengen.config import is_offline_only, is_strict_no_placeholder
+        from opengen.domain.errors import MissingBackendError
+
+        if not generated and not is_offline_only():
             try:
                 import edge_tts
                 import asyncio
@@ -140,8 +143,12 @@ class AudioEngine:
             except Exception:
                 pass
 
-        # Attempt 3: Procedural FFmpeg tone for local test environments
+        # Attempt 3: Procedural FFmpeg tone for local test environments (blocked in strict mode)
         if not generated:
+            if is_strict_no_placeholder():
+                raise MissingBackendError(
+                    "No local TTS backend (Kokoro/Chatterbox/VoiceStudio) is available. Run `opengen init` to install Kokoro."
+                )
             cls.last_is_fallback = True
             cls.last_fallback_reason = "tts_providers_unavailable_using_ffmpeg_sine"
             ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"

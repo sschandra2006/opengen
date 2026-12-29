@@ -33,22 +33,22 @@ class _LazyClient:
 
 client = _LazyClient()
 
-# Sub-command groups
-doc_app = typer.Typer(help="Engine A: Word and PDF document generation.", no_args_is_help=True)
-pres_app = typer.Typer(help="Engine B: Native PowerPoint presentation generation.", no_args_is_help=True)
-img_app = typer.Typer(help="Engine C: FLUX raster and Recraft vector SVG generation.", no_args_is_help=True)
-hw_app = typer.Typer(help="Engine D: Pure realistic handwriting synthesis.", no_args_is_help=True)
-motion_app = typer.Typer(help="Engine E: Motion Graphics & Performance Video Ads.", no_args_is_help=True)
-social_app = typer.Typer(help="Engine 6: Social Media Studio (10-Reel Batch Factory, Review Gate & Publishing).", no_args_is_help=True)
+# Sub-command groups (canonical studio names)
+doc_app = typer.Typer(help="Document Studio: Word and PDF document generation.", no_args_is_help=True)
+pres_app = typer.Typer(help="Presentation Studio: Native PowerPoint presentation generation.", no_args_is_help=True)
+img_app = typer.Typer(help="Image & Diagram Studio: Local diffusion raster and DiagramEngine SVG generation.", no_args_is_help=True)
+hw_app = typer.Typer(help="Handwriting Studio: Realistic biomechanical handwriting synthesis.", no_args_is_help=True)
+motion_app = typer.Typer(help="Motion Studio: Motion graphics, explainers & video ads.", no_args_is_help=True)
+social_app = typer.Typer(help="Social Studio: Reel batch factory, review gate & publishing.", no_args_is_help=True)
 brand_app = typer.Typer(help="Cross-Studio Brand Kits and Design Tokens.", no_args_is_help=True)
-critic_app = typer.Typer(help="Autonomous Creative Critic Gate across all 5 studios.", no_args_is_help=True)
+critic_app = typer.Typer(help="Autonomous Creative Critic Gate across all studios.", no_args_is_help=True)
 config_app = typer.Typer(help="Configuration and provider diagnostics.", no_args_is_help=True)
 hardware_app = typer.Typer(help="Adaptive hardware compute inspection & tier governance.", no_args_is_help=True)
 graph_app = typer.Typer(help="Graphify Knowledge Graph memory & token reduction.", no_args_is_help=True)
 skillopt_app = typer.Typer(help="Self-evolving SkillOpt anti-slop prompt optimizer.", no_args_is_help=True)
-audio_app = typer.Typer(help="Engine 6: TTS voiceover, music beds, and EBU R128 mastering.", no_args_is_help=True)
-ui_app = typer.Typer(help="Engine 7: Token-bound Tailwind/shadcn UI page generator.", no_args_is_help=True)
-spreadsheet_app = typer.Typer(help="Engine 8: Styled XLSX and CSV workbook builder.", no_args_is_help=True)
+audio_app = typer.Typer(help="Audio Studio: Local TTS voiceover, music beds, and EBU R128 mastering.", no_args_is_help=True)
+ui_app = typer.Typer(help="UI Studio: Offline-safe token-bound Tailwind HTML page generator.", no_args_is_help=True)
+spreadsheet_app = typer.Typer(help="Spreadsheet Studio: Styled XLSX and CSV workbook builder.", no_args_is_help=True)
 jobs_app = typer.Typer(help="Inspect persisted jobs and submit CSAT feedback.", no_args_is_help=True)
 
 app.add_typer(doc_app, name="document")
@@ -670,23 +670,15 @@ def config_check():
     deepseek_key = "Configured" if settings.DEEPSEEK_API_KEY else "Not Configured (Optional)"
     gemini_key = "Configured" if settings.GEMINI_API_KEY else "Not Configured (Optional)"
     openrouter_key = "Configured" if settings.OPENROUTER_API_KEY else "Not Configured (Optional)"
-    together_key = "Configured" if settings.TOGETHER_API_KEY else "Not Configured (Optional)"
 
     table.add_row("OpenAI API Key", "OK" if settings.OPENAI_API_KEY else "OFF", openai_key)
     table.add_row("Anthropic API Key", "OK" if settings.ANTHROPIC_API_KEY else "OFF", anthropic_key)
     table.add_row("DeepSeek API Key", "OK" if settings.DEEPSEEK_API_KEY else "OFF", deepseek_key)
     table.add_row("Gemini API Key", "OK" if settings.GEMINI_API_KEY else "OFF", gemini_key)
     table.add_row("OpenRouter API Key", "OK" if settings.OPENROUTER_API_KEY else "OFF", openrouter_key)
-    table.add_row("Together API Key", "OK" if settings.TOGETHER_API_KEY else "OFF", together_key)
     table.add_row("Ollama Runtime", "LOCAL", settings.OLLAMA_BASE_URL)
 
     console.print(table)
-
-
-@app.command("doctor")
-def doctor():
-    """Runs full system diagnostics across providers, directories, and hardware."""
-    config_check()
 
 
 # -------------------------------------------------------------------------
@@ -928,6 +920,109 @@ def jobs_feedback(
     console.print(f"[bold green]Recorded CSAT feedback:[/bold green] engine={res['engine']} score={res['csat_100']} decayed_csat={res['decayed_engine_csat']}")
 
 
+@app.command("generate")
+def generate_unified(
+    prompt: str = typer.Argument(..., help="Natural-language generation prompt across any studio."),
+    strict: bool = typer.Option(False, "--strict", help="Disable placeholders; raise if local backend is missing."),
+    offline: bool = typer.Option(False, "--offline", help="Block all outbound HTTP/CDN calls."),
+    json_output: bool = typer.Option(False, "--json", help="Emit structured JSON output."),
+):
+    """Unified one-command entrypoint routing prompts across OpenGen's 11+ open-source studios."""
+    import json
+    import os
+
+    if strict:
+        os.environ["OPENGEN_STRICT_NO_PLACEHOLDER"] = "1"
+    if offline:
+        os.environ["OPENGEN_PRIVACY_MODE"] = "offline_only"
+
+    low = prompt.lower()
+    artifacts: List[str] = []
+    engine_used = "document"
+    provider_used = "local_compiler"
+    is_fallback = False
+
+    if any(k in low for k in ("diagram", "flowchart", "architecture chart")):
+        engine_used = "diagram"
+        provider_used = "diagram_engine"
+        svg_path = client.images.diagram(
+            nodes=[
+                {"id": "n1", "label": "Input", "connect_to": ["n2"]},
+                {"id": "n2", "label": prompt[:28], "connect_to": ["n3"]},
+                {"id": "n3", "label": "Output"},
+            ],
+            title=prompt[:40],
+        )
+        artifacts.append(str(svg_path))
+    elif any(k in low for k in ("spreadsheet", "xlsx", "csv", "excel")):
+        engine_used = "spreadsheet"
+        ss = client.spreadsheets.create(
+            title=prompt[:40],
+            sheets=[{"name": "Sheet1", "headers": ["Item", "Value"], "rows": [["Entry", 1]]}],
+        )
+        artifacts.append(str(ss["file_path"]))
+    elif any(k in low for k in ("slide", "deck", "presentation", "pptx")):
+        engine_used = "presentation"
+        deck = client.presentations.create(topic=prompt, slide_count=5)
+        artifacts.append(str(deck.pptx_path))
+        is_fallback = bool(getattr(deck, "is_fallback", False))
+    elif any(k in low for k in ("ui", "page", "dashboard", "landing page")):
+        engine_used = "ui"
+        page = client.ui.generate_page(prompt=prompt)
+        artifacts.append(str(page.file_path))
+        is_fallback = bool(getattr(page, "is_fallback", False))
+    else:
+        doc = client.documents.create(title=prompt[:60], document_type="report")
+        if doc.pdf_path:
+            artifacts.append(str(doc.pdf_path))
+        if doc.docx_path:
+            artifacts.append(str(doc.docx_path))
+        is_fallback = bool(getattr(doc, "is_fallback", False))
+
+    payload = {
+        "engine": engine_used,
+        "artifacts": artifacts,
+        "provider_used": provider_used,
+        "is_fallback": is_fallback,
+    }
+    if json_output:
+        console.print_json(json.dumps(payload))
+    else:
+        console.print(f"[bold green]Studio:[/bold green] {engine_used} ({provider_used}) fallback={is_fallback}")
+        for art in artifacts:
+            console.print(f"  -> {art}")
+
+
+@app.command("init")
+def init_workspace(
+    dry_run: bool = typer.Option(True, "--dry-run/--apply", help="Preview setup plan without modifying files."),
+    mode: str = typer.Option("auto", "--mode", help="Execution mode: local, hybrid, or auto."),
+    commercial_safe_only: bool = typer.Option(False, "--commercial-safe-only", help="Exclude non-commercial model weights."),
+    json_output: bool = typer.Option(False, "--json", help="Emit setup plan as JSON."),
+):
+    """Hardware-adaptive one-command setup wizard (writes opengen.profile.json & merges .env additively)."""
+    import json
+    from opengen.hardware.setup_wizard import apply_setup_plan, build_setup_plan
+
+    plan = build_setup_plan(mode=mode, commercial_safe_only=commercial_safe_only)
+    result = apply_setup_plan(plan, dry_run=dry_run)
+    if json_output:
+        console.print_json(json.dumps(result))
+        return
+    table = Table(title=f"OpenGen Init (mode={mode}, dry_run={dry_run})")
+    table.add_column("Setting")
+    table.add_column("Value")
+    table.add_row("Accelerator", plan.budget.accelerator.value)
+    table.add_row("Usable Memory", f"{plan.budget.usable_mem_gb} GB")
+    table.add_row("Recommended LLM", plan.recommended_llm)
+    table.add_row("Commercial Safe Only", str(plan.commercial_safe_only))
+    table.add_row("Tools", ", ".join(plan.tools))
+    table.add_row("Profile Path", result["profile_path"])
+    console.print(table)
+    if dry_run:
+        console.print("[dim]Re-run with `opengen init --apply` to back up .env and write opengen.profile.json.[/dim]")
+
+
 @app.command("setup")
 def setup(
     layer: str = typer.Option("auto", "--layer", help="Execution architecture layer: auto, local, hybrid, or frontier"),
@@ -978,13 +1073,32 @@ def setup(
 
 
 @app.command("doctor")
-def doctor():
-    """Audits active Python interpreter, CUDA/optional packages, binaries, services, and API key status."""
+def doctor(
+    json_output: bool = typer.Option(False, "--json", help="Emit diagnostics as JSON."),
+):
+    """Audits active Python interpreter, CUDA/optional packages, binaries, services, and LLM brain key status."""
+    import json
     import os
     import sys
     from opengen.hardware.capabilities import CapabilityMatrix
 
     caps = CapabilityMatrix.refresh()
+    llm_keys = {
+        k: bool(os.getenv(k, "").strip())
+        for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY")
+    }
+    if json_output:
+        payload = {
+            "python": f"{sys.version.split()[0]}",
+            "executable": sys.executable,
+            "packages": caps.get("packages", {}),
+            "binaries": caps.get("binaries", {}),
+            "services": caps.get("services", {}),
+            "llm_keys_configured": llm_keys,
+        }
+        console.print_json(json.dumps(payload))
+        return
+
     table = Table(title="OpenGen Environment Doctor")
     table.add_column("Category")
     table.add_column("Item")
@@ -997,9 +1111,8 @@ def doctor():
         table.add_row("Binary", bin_name, "[green]ready[/green]" if ok else "[dim]not found[/dim]")
     for svc, ok in caps.get("services", {}).items():
         table.add_row("Service", svc, "[green]online[/green]" if ok else "[yellow]offline[/yellow]")
-    for key_name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "TOGETHER_API_KEY", "RECRAFT_API_KEY"):
-        is_set = bool(os.getenv(key_name, "").strip())
-        table.add_row("API Key", key_name, "[green]configured[/green]" if is_set else "[dim]empty[/dim]")
+    for key_name, is_set in llm_keys.items():
+        table.add_row("LLM Brain Key", key_name, "[green]configured[/green]" if is_set else "[dim]empty[/dim]")
     console.print(table)
 
 

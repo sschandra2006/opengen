@@ -74,7 +74,10 @@ def test_ported_anime_framed_and_dm_funnel_via_client(tmp_path):
 
 def test_remotion_pyscenedetect_retention_auditor_and_nle_bundle(tmp_path):
     tsx_p = ExplainerBridges.compile_remotion_scene(
-        title="Model Agnostic Engine", subtitle="Runs everywhere", output_tsx_path=str(tmp_path / "Scene.tsx")
+        title="Model Agnostic Engine",
+        subtitle="Runs everywhere",
+        output_tsx_path=str(tmp_path / "Scene.tsx"),
+        allow_remotion=True,
     )
     tsx_txt = Path(tsx_p).read_text(encoding="utf-8")
     assert "AbsoluteFill" in tsx_txt and "useCurrentFrame" in tsx_txt

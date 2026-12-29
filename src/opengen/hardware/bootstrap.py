@@ -21,41 +21,69 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
     "typst": {
         "kind": "binary",
         "version": "0.12.0",
+        "license": "Apache-2.0",
+        "commercial_safe": True,
         "description": "Sub-50ms Rust typesetting engine for Swiss Editorial PDFs",
         "urls": {
             "windows-amd64": "https://github.com/typst/typst/releases/download/v0.12.0/typst-x86_64-pc-windows-msvc.zip",
             "linux-amd64": "https://github.com/typst/typst/releases/download/v0.12.0/typst-x86_64-unknown-linux-musl.tar.xz",
             "darwin-arm64": "https://github.com/typst/typst/releases/download/v0.12.0/typst-aarch64-apple-darwin.tar.xz",
         },
+        "sha256": {
+            "windows-amd64": "07dceb7666b8418d5f7a0b7ebacdf0ca4a4372c0588926374e60976d55b415ff",
+            "linux-amd64": "605130a770ebd59a4a579673079cb913a13e75985231657a71d6239a57539ec3",
+            "darwin-arm64": "0e7e7b370b240dab104654bad1ceffdbbcb17b1c98ee8b7778360ddad479fb5d",
+        },
     },
     "vtracer": {
         "kind": "binary",
         "version": "0.6.4",
+        "license": "MIT",
+        "commercial_safe": True,
         "description": "Rust visioncortex contour spline SVG vectorizer",
         "urls": {
             "windows-amd64": "https://github.com/visioncortex/vtracer/releases/download/0.6.4/vtracer-x86_64-pc-windows-msvc.zip",
             "linux-amd64": "https://github.com/visioncortex/vtracer/releases/download/0.6.4/vtracer-x86_64-unknown-linux-musl.tar.gz",
             "darwin-arm64": "https://github.com/visioncortex/vtracer/releases/download/0.6.4/vtracer-aarch64-apple-darwin.tar.gz",
         },
+        "sha256": {
+            "windows-amd64": "6b5bc17a6b017129ee40461df254f65d16f3b494c001a8541d41861066b716bf",
+            "linux-amd64": "9290ba0c90e224d6d212836dff5491407c1718bcb72f80b2b5a4a01816df5e40",
+            "darwin-arm64": "4a597fd2df8b961d60620df40a7436109427d86e5c028758e6e8796b02d3d996",
+        },
     },
     "d2": {
         "kind": "binary",
         "version": "0.6.9",
+        "license": "MPL-2.0",
+        "commercial_safe": True,
         "description": "Terrastruct D2 declarative architecture diagram renderer",
         "urls": {
-            "windows-amd64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-windows-amd64.zip",
+            "windows-amd64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-windows-amd64.tar.gz",
             "linux-amd64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-linux-amd64.tar.gz",
             "darwin-arm64": "https://github.com/terrastruct/d2/releases/download/v0.6.9/d2-v0.6.9-macos-arm64.tar.gz",
+        },
+        "sha256": {
+            "windows-amd64": "91989350143493d29173a49d132bc99f4d13a37bed268bd542977469344b571d",
+            "linux-amd64": "5b72a7065ba2da0564acca9a44ec3a4205a4a69686990f947568b7ffa5f7f443",
+            "darwin-arm64": "efb79d23d98033da8a441dd18296e77da2898482ced30433df84e21c93851857",
         },
     },
     "cursive_fonts": {
         "kind": "asset_pack",
         "version": "1.0",
-        "description": "Open SIL OFL cursive handwriting fonts for Engine D",
+        "license": "OFL-1.1",
+        "commercial_safe": True,
+        "description": "Open SIL OFL cursive handwriting fonts for Handwriting Studio",
         "files": {
             "Caveat-Regular.ttf": "https://github.com/google/fonts/raw/main/ofl/caveat/Caveat%5Bwght%5D.ttf",
             "PatrickHand-Regular.ttf": "https://github.com/google/fonts/raw/main/ofl/patrickhand/PatrickHand-Regular.ttf",
             "DancingScript-Regular.ttf": "https://github.com/google/fonts/raw/main/ofl/dancingscript/DancingScript%5Bwght%5D.ttf",
+        },
+        "sha256": {
+            "Caveat-Regular.ttf": "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988",
+            "PatrickHand-Regular.ttf": "0f173b3e6cb6d1af25babf7f0057c5ac4ee11f9992b0469bb817e967ef4ad0fc",
+            "DancingScript-Regular.ttf": "21808625578fe8d8cd10cb684be546dca077b27cd03a53a2f1ec11dc743c924c",
         },
         "urls": {
             "all": "https://github.com/google/fonts/raw/main/ofl/patrickhand/PatrickHand-Regular.ttf",
@@ -64,10 +92,16 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
     "kokoro": {
         "kind": "onnx_model",
         "version": "v1.0",
+        "license": "Apache-2.0",
+        "commercial_safe": True,
         "description": "82M ONNX neural CPU TTS weights (kokoro-v1.0.onnx + voices-v1.0.bin)",
         "files": {
             "kokoro-v1.0.onnx": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
             "voices-v1.0.bin": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+        },
+        "sha256": {
+            "kokoro-v1.0.onnx": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+            "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
         },
         "urls": {
             "all": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
@@ -76,10 +110,16 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
     "minilm": {
         "kind": "onnx_model",
         "version": "l6-v2",
+        "license": "Apache-2.0",
+        "commercial_safe": True,
         "description": "33M quantized ONNX embedding model for zero-LLM semantic pruning",
         "files": {
             "model.onnx": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx",
             "tokenizer.json": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/tokenizer.json",
+        },
+        "sha256": {
+            "model.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+            "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
         },
         "urls": {
             "all": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/main/onnx/model_quantized.onnx",
@@ -152,6 +192,8 @@ class ToolchainBootstrapper:
                 "tool": tool_name,
                 "kind": spec["kind"],
                 "version": spec["version"],
+                "license": spec.get("license", "unknown"),
+                "commercial_safe": spec.get("commercial_safe", False),
                 "platform": pkey,
                 "url": url,
                 "installed": installed,
@@ -194,7 +236,16 @@ class ToolchainBootstrapper:
         raise FileNotFoundError(f"Executable '{binary_name}' not found inside {archive_path.name}.")
 
     @classmethod
-    def download_verified(cls, url: str, dest_path: Path, expected_sha256: Optional[str] = None, make_executable: bool = False) -> Path:
+    def download_verified(
+        cls,
+        url: str,
+        dest_path: Path,
+        expected_sha256: Optional[str] = None,
+        make_executable: bool = False,
+        require_sha256: bool = True,
+    ) -> Path:
+        if require_sha256 and not (expected_sha256 and len(expected_sha256.strip()) == 64):
+            raise ValueError(f"Pinned SHA-256 digest required before downloading {dest_path.name}.")
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_p = dest_path.with_suffix(dest_path.suffix + ".part")
         with httpx.Client(timeout=120.0, follow_redirects=True) as client:
@@ -213,19 +264,27 @@ class ToolchainBootstrapper:
         return dest_path
 
     @classmethod
-    def install_tool(cls, tool_name: str, platform_override: Optional[str] = None) -> Path:
+    def install_tool(
+        cls,
+        tool_name: str,
+        platform_override: Optional[str] = None,
+        require_sha256: bool = True,
+    ) -> Path:
         """Installs a catalog binary (extracting archives) or multi-file ONNX model pack."""
         import tempfile
         spec = TOOL_CATALOG.get(tool_name.lower())
         if not spec:
             raise ValueError(f"Unknown tool: {tool_name}")
         pkey = platform_override or cls.platform_key()
+        sha_map = spec.get("sha256", {})
         if spec["kind"] == "binary":
-            url = spec["urls"].get(pkey) or spec["urls"].get("all") or spec["urls"].get("linux-amd64")
+            chosen_key = pkey if pkey in spec["urls"] else ("all" if "all" in spec["urls"] else "linux-amd64")
+            url = spec["urls"][chosen_key]
+            expected_sha = sha_map.get(chosen_key)
             with tempfile.TemporaryDirectory(prefix="opengen_dl_") as tmp_dir:
                 arc_name = Path(url.split("?")[0]).name or f"{tool_name}.zip"
                 arc_path = Path(tmp_dir) / arc_name
-                cls.download_verified(url, arc_path)
+                cls.download_verified(url, arc_path, expected_sha256=expected_sha, require_sha256=require_sha256)
                 if arc_path.suffix.lower() in (".zip", ".gz", ".tgz", ".xz"):
                     return cls.extract_binary_from_archive(arc_path, tool_name, cls.bin_dir())
                 dest = cls.bin_dir() / (f"{tool_name}.exe" if os.name == "nt" else tool_name)
@@ -242,6 +301,6 @@ class ToolchainBootstrapper:
         for fname, furl in spec.get("files", {}).items():
             dest = target_dir / fname
             if not dest.exists():
-                cls.download_verified(furl, dest)
+                cls.download_verified(furl, dest, expected_sha256=sha_map.get(fname), require_sha256=require_sha256)
             last_dest = dest
         return last_dest

@@ -1,7 +1,7 @@
 """
 Central Adaptive Hardware Governor for OpenGen.
 Provides high-level coordinator methods to retrieve tailored parameters,
-token budgets, resolution caps, and memory guards across all 5 OpenGen engines.
+token budgets, resolution caps, and memory guards across all OpenGen studios.
 """
 import logging
 import os

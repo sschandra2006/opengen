@@ -28,8 +28,11 @@ class GenerativeVideoAdapter:
         out_p = Path(output_mp4_path or (run_dir / "t2v_clip.mp4")).resolve()
         out_p.parent.mkdir(parents=True, exist_ok=True)
 
+        from opengen.config import is_offline_only, is_strict_no_placeholder
+        from opengen.domain.errors import MissingBackendError
+
         remote_url = os.getenv("OPENGEN_VIDEO_API_URL", "").strip()
-        if remote_url:
+        if remote_url and not is_offline_only():
             try:
                 payload = {"prompt": prompt, "duration": duration, "aspect_ratio": aspect_ratio, "image_path": image_path}
                 with httpx.Client(timeout=120.0) as client:
@@ -59,7 +62,11 @@ class GenerativeVideoAdapter:
             except Exception:
                 pass
 
-        # Deterministic kinetic MP4 fallback via MotionSubprocessAdapter
+        # Deterministic kinetic MP4 fallback via MotionSubprocessAdapter (blocked in strict mode)
+        if is_strict_no_placeholder():
+            raise MissingBackendError(
+                "No local T2V video backend (Wan/LTX/ComfyUI video workflow) is configured. Run `opengen init` to set up."
+            )
         from opengen.engines.motion.adapter import MotionSubprocessAdapter
         from opengen.engines.motion.ad_director import AdDirectorAgent
 

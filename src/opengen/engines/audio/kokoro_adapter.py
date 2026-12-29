@@ -39,7 +39,7 @@ class KokoroOnnxAdapter:
             Path(__file__).resolve().parents[3],
         ]
         for root in roots:
-            for sub in ("models/kokoro", "assets/models/kokoro", "kokoro"):
+            for sub in ("data/models/kokoro", "models/kokoro", "assets/models/kokoro", "kokoro"):
                 m_cand = root / sub / "kokoro-v1.0.onnx"
                 v_cand = root / sub / "voices-v1.0.bin"
                 if m_cand.exists() and v_cand.exists():

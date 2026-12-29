@@ -197,29 +197,34 @@ class ProviderManager:
         import litellm
         litellm.drop_params = True
 
+        from opengen.providers.constrained import build_constrained_decode_kwargs, maybe_apply_no_think
+
         tier = infer_parameter_tier(model)
         local_mode = is_local_model(model)
         schema_json = build_compact_schema_json(response_model, compact=True)
         exemplar = get_exemplar_for_model(response_model) if tier in {"tiny", "small"} else None
         exemplar_block = f"\nExample Output:\n{exemplar}" if exemplar else ""
-        full_system = f"{system_prompt}\nSchema:{schema_json}{exemplar_block}{NEGATIVE_AESTHETIC_INVARIANT}"
+        # Keep immutable instructions/schema prefix first for Ollama/llama.cpp KV-cache reuse
+        full_system = f"{NEGATIVE_AESTHETIC_INVARIANT}\nSchema:{schema_json}\n{system_prompt}{exemplar_block}"
+        effective_prompt = maybe_apply_no_think(model, prompt, structured=True)
 
         kwargs: Dict[str, Any] = {
             "model": model,
             "messages": [
                 {"role": "system", "content": full_system},
-                {"role": "user", "content": prompt}
+                {"role": "user", "content": effective_prompt}
             ],
             "temperature": temperature,
             "timeout": 45 if local_mode else 15,
             "num_retries": 0,
             "stop": getattr(settings, "MAX_STREAM_STOP_TOKENS", ["<|im_end|>", "<|endoftext|>"])
         }
+        kwargs.update(build_constrained_decode_kwargs(model, response_model))
         if local_mode and "ollama" in model:
-            kwargs["format"] = "json"
+            kwargs.setdefault("format", "json")
             kwargs["keep_alive"] = os.environ.get("OPENGEN_OLLAMA_KEEP_ALIVE") or ("0s" if tier == "tiny" else "90s")
         elif any(p in model for p in ("openai/", "deepseek/", "openrouter/")):
-            kwargs["response_format"] = {"type": "json_object"}
+            kwargs.setdefault("response_format", {"type": "json_object"})
 
         # Apply adaptive hardware token budgeting
         if settings.ENABLE_HARDWARE_ADAPTATION:

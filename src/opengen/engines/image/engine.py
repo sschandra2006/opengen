@@ -1,13 +1,13 @@
 """
-Unified Image Generation Engine (Engine C Coordinator).
-Coordinates provider selection (Together FLUX.1, DALL-E, Recraft SVG),
-isolated cache storage (cache/images/), and Pillow post-processing.
+Unified Image Generation Engine (Image Studio Coordinator).
+Coordinates 100% open-source local raster/vector providers (ComfyUI, Diffusers,
+optional opt-in Public AI, and pure-CPU DiagramEngine SVG), L2 cache, and post-processing.
 """
 import io
 import logging
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 from PIL import Image
 
 from opengen.config import settings
@@ -18,9 +18,6 @@ from opengen.engines.image.optical_director import OpticalPromptDirector
 from opengen.engines.image.shadow_synthesizer import StudioShadowSynthesizer
 from opengen.engines.image.matting import StudioMattingEngine
 from opengen.engines.image.vectorizer import RasterVectorizer
-from opengen.engines.image.providers.together_flux import TogetherFluxAdapter
-from opengen.engines.image.providers.openai_dalle import OpenAIDalleAdapter
-from opengen.engines.image.providers.recraft_vector import RecraftVectorAdapter
 from opengen.engines.image.providers.local_diffusers import LocalDiffusersAdapter
 from opengen.engines.image.providers.local_comfy import LocalComfyUIAdapter
 from opengen.engines.image.providers.public_ai import PublicAIDiffusionAdapter
@@ -36,7 +33,15 @@ KNOWN_LLM_INDICATORS = (
 )
 
 _PRIVACY_EXCLUSION_WORDS = ("confidential", "secret", "private", "internal", "prototype", "proprietary")
-_CHARACTER_HINT_RE = None
+_COMMON_OBJECT_WORDS = {
+    "mug", "cup", "table", "chair", "tree", "mountain", "sunset", "sunrise", "car",
+    "house", "dog", "cat", "sky", "ocean", "beach", "city", "building", "logo",
+    "icon", "chart", "dashboard", "diagram", "coffee", "red", "blue", "green",
+    "yellow", "wooden", "metal", "glass", "apple", "bottle", "shoe", "phone",
+    "laptop", "flower", "forest", "river", "cloud", "book", "pen", "room",
+    "street", "road", "bridge", "food", "pizza", "burger", "cake", "geometric",
+    "abstract", "minimalist", "modern", "vintage", "landscape", "nature",
+}
 
 
 def sanitize_image_provider(provider: Optional[str], output_format: str = "png") -> str:
@@ -83,19 +88,44 @@ def should_auto_ground_image(prompt: str, enable_web_grounding: Optional[bool], 
         return False
     if is_character_intent and (has_visuals < 2 or has_named_entity):
         return True
+    subject_match = re.search(
+        r"\b(?:image|picture|photo|drawing|illustration|artwork|wallpaper|sketch)\s+of\s+(?:a\s+|an\s+|the\s+)?([a-z][a-z0-9\s'-]{2,40})",
+        low,
+    )
+    if subject_match and has_visuals < 2:
+        subject_tokens = [
+            tok for tok in re.split(r"\s+", subject_match.group(1).strip())
+            if tok and tok not in {"in", "on", "at", "with", "from", "by", "of", "the", "a", "an", "and"}
+        ]
+        if subject_tokens and not any(tok in _COMMON_OBJECT_WORDS for tok in subject_tokens[:3]):
+            return True
     return False
 
 
 class ImageEngine:
-    """Master entrypoint for Engine C: Image & Vector Asset Generation."""
+    """Master entrypoint for Image Studio (100% open-source local-first routing)."""
 
     def __init__(self):
-        self.flux_adapter = TogetherFluxAdapter()
-        self.dalle_adapter = OpenAIDalleAdapter()
-        self.recraft_adapter = RecraftVectorAdapter()
         self.local_diffusers = LocalDiffusersAdapter()
         self.local_comfy = LocalComfyUIAdapter()
         self.public_ai = PublicAIDiffusionAdapter()
+
+    @staticmethod
+    def _render_diagram_svg(request: ImageRequest) -> Tuple[bytes, str, float]:
+        from opengen.engines.image.diagram_engine import DiagramEngine
+
+        words = [w for w in request.prompt.strip().split() if w][:6]
+        label = " ".join(words) or "Vector Concept"
+        svg = DiagramEngine.render_svg(
+            nodes=[
+                {"id": "src", "label": label[:26], "connect_to": ["core"]},
+                {"id": "core", "label": f"{request.style.title()} Layout", "connect_to": ["out"]},
+                {"id": "out", "label": f"SVG {request.aspect_ratio}"},
+            ],
+            diagram_type="flowchart",
+            title=label[:36],
+        )
+        return svg.encode("utf-8"), "image/svg+xml", 0.0
 
     def generate_image(self, request: ImageRequest, output_dir: Optional[Path] = None) -> ImageResponse:
         # 0. Prompt policy & moderation pre-check
@@ -191,41 +221,53 @@ class ImageEngine:
                 is_vector=is_vec
             )
 
-        # 2. Route to provider with MemoryGuard protection
+        # 2. Route to 100% open-source local-first providers with MemoryGuard protection
         is_fallback = False
         fallback_reason: Optional[str] = None
         with hardware_governor.guard("image_generation"):
-            if target_provider == "recraft" or request.output_format == "svg":
-                raw_bytes, mime, cost = self.recraft_adapter.generate(request)
+            if target_provider in {"recraft", "diagram", "svg"} or request.output_format == "svg":
+                raw_bytes, mime, cost = self._render_diagram_svg(request)
                 ext = ".svg"
                 is_vec = True
-                is_fallback = self.recraft_adapter.last_is_fallback
-                fallback_reason = "recraft_key_missing_svg_fallback" if is_fallback else None
-            elif target_provider == "dalle":
-                raw_bytes, mime, cost = self.dalle_adapter.generate(request)
-                ext = ".png"
-                is_vec = False
+                target_provider = "diagram_svg"
+                is_fallback = True
+                fallback_reason = "local_diagram_svg_renderer"
             elif target_provider in ["comfy", "local_comfy"]:
-                raw_bytes, mime, cost = self.local_comfy.generate(request)
-                ext = ".png"
-                is_vec = False
+                if self.local_comfy.is_available():
+                    try:
+                        raw_bytes, mime, cost = self.local_comfy.generate(request)
+                        ext = ".png"
+                        is_vec = False
+                    except Exception as comfy_err:
+                        raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
+                            request, comfy_err
+                        )
+                else:
+                    raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
+                        request, RuntimeError("ComfyUI offline")
+                    )
             elif target_provider in ["local", "diffusers", "gpu"]:
-                raw_bytes, mime, cost = self.local_diffusers.generate(request)
-                ext = ".png"
-                is_vec = False
+                if self.local_diffusers.is_available():
+                    try:
+                        raw_bytes, mime, cost = self.local_diffusers.generate(request)
+                        ext = ".png"
+                        is_vec = False
+                    except Exception as local_err:
+                        raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
+                            request, local_err
+                        )
+                else:
+                    raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
+                        request, RuntimeError("Local diffusers unavailable")
+                    )
             elif target_provider in ["public", "free"]:
                 raw_bytes, mime, cost = self.public_ai.generate(request)
                 ext = ".png" if "png" in mime else ".jpg"
                 is_vec = False
             else:
-                try:
-                    raw_bytes, mime, cost = self.flux_adapter.generate(request)
-                    ext = ".png"
-                    is_vec = False
-                except Exception as flux_err:
-                    raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
-                        request, flux_err
-                    )
+                raw_bytes, mime, cost, ext, is_vec, is_fallback, fallback_reason = self._fallback_raster_route(
+                    request, RuntimeError(f"Paid provider '{target_provider}' disabled; using local-first routing")
+                )
 
         # 3. Post-Process via Compositor & Modern Vector/Shader Pipeline
         processed_bytes = ImageCompositor.process_image(raw_bytes, mime, request.transparent_background)
@@ -290,7 +332,11 @@ class ImageEngine:
         )
 
     def _fallback_raster_route(self, request: ImageRequest, root_err: Exception):
-        """Tries ComfyUI, local diffusers, Public AI, and DiagramEngine SVG in priority order."""
+        """Tries ComfyUI, local diffusers, opt-in Public AI, and DiagramEngine SVG (or raises under strict mode)."""
+        import os
+        from opengen.config import is_offline_only, is_strict_no_placeholder
+        from opengen.domain.errors import MissingBackendError
+
         if self.local_comfy.is_available():
             try:
                 raw_bytes, mime, cost = self.local_comfy.generate(request)
@@ -303,14 +349,19 @@ class ImageEngine:
                 return raw_bytes, mime, cost, ".png", False, False, None
             except Exception as local_err:
                 logger.info(f"Local diffusers failed ({local_err})")
-        try:
-            raw_bytes, mime, cost = self.public_ai.generate(request)
-            ext = ".png" if "png" in mime else ".jpg"
-            return raw_bytes, mime, cost, ext, False, True, "cloud_diffusion_fallback_public_ai"
-        except Exception as pub_err:
-            logger.info(f"Public AI failed ({pub_err}); using vector fallback ({root_err}).")
-            raw_bytes, mime, cost = self.recraft_adapter.generate(request)
-            return raw_bytes, mime, cost, ".svg", True, True, "image_providers_unavailable_svg_fallback"
+        if is_strict_no_placeholder():
+            raise MissingBackendError(
+                "No local image backend (ComfyUI or Diffusers) is available. Run `opengen init` to configure one."
+            )
+        if not is_offline_only() and os.environ.get("OPENGEN_ALLOW_PUBLIC_AI") == "1":
+            try:
+                raw_bytes, mime, cost = self.public_ai.generate(request)
+                ext = ".png" if "png" in mime else ".jpg"
+                return raw_bytes, mime, cost, ext, False, True, "cloud_diffusion_fallback_public_ai"
+            except Exception as pub_err:
+                logger.info(f"Public AI failed ({pub_err}); using local DiagramEngine SVG fallback ({root_err}).")
+        raw_bytes, mime, cost = self._render_diagram_svg(request)
+        return raw_bytes, mime, cost, ".svg", True, True, "image_providers_unavailable_svg_fallback"
 
     def edit_image(
         self,

@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # Architecture Layer & Pre-Generation Grounding Policies
     ARCHITECTURE_LAYER: str = os.environ.get("OPENGEN_LAYER", "auto")  # auto | local | hybrid | frontier
     WEB_GROUNDING_MODE: str = os.environ.get("OPENGEN_WEB_GROUNDING", "auto")  # auto | always | off
+    PRIVACY_MODE: str = os.environ.get("OPENGEN_PRIVACY_MODE", "local_default")  # offline_only | local_default | online_allowed
+    COMMERCIAL_SAFE_ONLY: bool = os.environ.get("OPENGEN_COMMERCIAL_SAFE_ONLY", "0") == "1"
+    STRICT_NO_PLACEHOLDER: bool = os.environ.get("OPENGEN_STRICT_NO_PLACEHOLDER", "0") == "1"
 
     # API Keys (read from environment)
     GEMINI_API_KEY: Optional[str] = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
@@ -147,6 +150,36 @@ class Settings(BaseSettings):
         run_dir = self.OUTPUT_DIR / engine / f"{ts}_{jid}"
         run_dir.mkdir(parents=True, exist_ok=True)
         return jid, run_dir
+
+
+def _load_workspace_profile(work_dir: Optional[Path] = None) -> dict:
+    import json
+    prof_path = (Path(work_dir) if work_dir else PROJECT_ROOT) / "opengen.profile.json"
+    if not prof_path.exists():
+        return {}
+    try:
+        data = json.loads(prof_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def is_offline_only() -> bool:
+    return os.environ.get("OPENGEN_PRIVACY_MODE", settings.PRIVACY_MODE).strip().lower() == "offline_only"
+
+
+def is_strict_no_placeholder() -> bool:
+    env_val = os.environ.get("OPENGEN_STRICT_NO_PLACEHOLDER")
+    if env_val is not None:
+        return env_val.strip().lower() in {"1", "true", "yes"}
+    return bool(settings.STRICT_NO_PLACEHOLDER)
+
+
+def is_commercial_safe_only() -> bool:
+    env_val = os.environ.get("OPENGEN_COMMERCIAL_SAFE_ONLY")
+    if env_val is not None:
+        return env_val.strip().lower() in {"1", "true", "yes"}
+    return bool(settings.COMMERCIAL_SAFE_ONLY)
 
 
 settings = Settings()

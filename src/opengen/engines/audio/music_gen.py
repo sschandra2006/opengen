@@ -87,6 +87,13 @@ class GenerativeMusicAdapter:
                 generated = False
 
         if not generated:
+            from opengen.config import is_strict_no_placeholder
+            from opengen.domain.errors import MissingBackendError
+
+            if is_strict_no_placeholder():
+                raise MissingBackendError(
+                    "No local music generator backend (ACE-Step/MusicGen) is installed. Run `opengen init` to configure one."
+                )
             is_fallback = True
             fallback_reason = "musicgen_unavailable_numpy_ambient_synth"
             cls._synth_ambient_bed(raw_wav, duration=duration, mood=mood)

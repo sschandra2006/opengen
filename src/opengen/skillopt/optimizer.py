@@ -33,6 +33,7 @@ DEFAULT_SKILLS: Dict[str, str] = {
     "spreadsheet": "Build structured XLSX workbooks with KPI summary cards and dynamic SUM/AVERAGE formulas.",
     "model3d": "Compose multi-primitive watertight 3D OBJ meshes with clean normals.",
     "diagram": "Build directed architectural node-edge graphs with clear hierarchy and labels.",
+    "code": "Emit minimal syntax-verified diffs or modules with explicit error handling and tests.",
 }
 
 

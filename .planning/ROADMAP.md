@@ -169,3 +169,16 @@
 - [x] **Phase 45:** Implemented `TieredSchemaProjector` with `FlatDocumentSlot`, `FlatUISlot`, and `FlatWorkbookSlot` canonical hydrators + matching `EXEMPLARS` so `<=8B`, `14B+`, and frontier models converge on typed contracts
 - [x] **Phase 46:** Added `d2` binary + `cursive_fonts` asset pack to `ToolchainBootstrapper`, optional `D2` compilation in `DiagramEngine`, anime/upscaler checkpoint selection in `LocalComfyUIAdapter`, dynamic `sanitize_image_provider`, and unified `opengen setup` CLI command
 - [x] **Phase 47:** Added `tests/test_phase43_47_universal_readiness.py`, verified full offline `pytest -q`, refreshed Graphify cache, rebuilt wheel, and verified GitHub Actions CI green
+
+## Phase 48: 100% Open-Source Implementation Plan (`IMPLEMENTATION_PLAN.md`) [COMPLETE]
+- [x] Retired paid generator adapters (`TogetherFluxAdapter`, `OpenAIDalleAdapter`, `RecraftVectorAdapter`) from core `ImageEngine` routing
+- [x] Added `data/models/kokoro/` discovery, fixed `d2` v0.6.9 `.tar.gz` asset URL, pinned verified upstream SHA-256 digests + `license`/`commercial_safe` + `require_sha256=True` fail-closed downloads
+- [x] Deduplicated CLI `doctor` (+ `--json`), fixed bare lowercase entity grounding, replaced duplicate `"Engine 6:"` labels with canonical studio names, aligned `pyproject.toml` extras & `.env.example`
+- [x] Added continuous vendor-neutral `ResourceBudget` (`hardware/budget.py`), `opengen init` wizard (`hardware/setup_wizard.py`), and fixed `4 GB` GPU `7B` recommendation overflow
+- [x] Added `providers/constrained.py` (native JSON schema, Qwen3 `/no_think`, Chain of Draft), `TOON` table encoder/decoder, and L1 Motion Line-DSL
+- [x] Added pure open-source `ProviderCatalog` + `entry_points` plugin loader (`providers/catalog.py`)
+- [x] Added `MissingBackendError`, `privacy_mode="offline_only"`, `strict_no_placeholder`, and inline CSS replacing all 3 `cdn.tailwindcss.com` tags in `UIEngine`
+- [x] Added `OPENGEN_MCP_PROFILE` tool-list pruning (`minimal|docs|media|code|full`) in `crates/opengen-mcp/src/main.rs`
+- [x] Added `CharacterProfileStore`, Open-Higgsfield `comfy_presets.py`, `LocalDiffusersAdapter` anime CFG fix, MIT-default `ExplainerBridges` (`Remotion` opt-in), and lazy adapters (`Qwen3TTSAdapter`, `ACEStepAdapter`, `MinerUAdapter`, `NeuralMeshAdapter`)
+- [x] Added sandboxed `CodeEngine` (11th studio, `udiff` patching, AST/delimiter `verify_syntax`, opt-in subprocess timeout) + unified `opengen generate` CLI
+- [x] Added `test_provider_conformance.py`, `test_fuzz_invariants.py`, resumable `scripts/soak_runner.py`, `docs/HARDWARE_TIERS.md`, `docs/PLUGINS.md`, and Docker `cpu`/`cuda`/`rocm` profiles

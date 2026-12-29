@@ -42,6 +42,10 @@ class ExplainerBridges:
         )
         out = Path(output_py_path).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
+        from opengen.engines.code.verifier import verify_syntax
+        check = verify_syntax(code, language="python")
+        if not check["valid"]:
+            raise ValueError(f"Generated Manim script failed syntax check: {check['error']}")
         out.write_text(code, encoding="utf-8")
         return str(out)
 
@@ -78,14 +82,25 @@ class ExplainerBridges:
         return bool(ToolchainBootstrapper.resolve_binary("remotion") or (cls.can_run_motion_canvas() and ToolchainBootstrapper.resolve_binary("npx")))
 
     @classmethod
+    def default_explainer_backend(cls) -> str:
+        """Defaults strictly to MIT-licensed programmatic video engines (Motion Canvas / Manim)."""
+        return "motion_canvas" if cls.can_run_motion_canvas() else "manim"
+
+    @classmethod
     def compile_remotion_scene(
         cls,
         title: str,
         subtitle: str = "Compiled Explainer",
         accent_hex: str = "#38bdf8",
         output_tsx_path: str = "RemotionScene.tsx",
+        allow_remotion: bool = False,
     ) -> str:
-        """Generates a React/Remotion TSX composition using spring physics and useCurrentFrame."""
+        """Generates a React/Remotion TSX composition ONLY when allow_remotion=True (commercial license opt-in)."""
+        if not allow_remotion:
+            raise PermissionError(
+                "Remotion requires explicit opt-in (`allow_remotion=True`) due to commercial licensing terms; "
+                "default to MIT-licensed `Motion Canvas` or `Manim`."
+            )
         safe_title = title.replace('"', "'")[:60]
         safe_sub = subtitle.replace('"', "'")[:90]
         tsx = (

@@ -8,7 +8,7 @@ Designed so **small local models (1.5B–8B)** and **frontier cloud LLMs** produ
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
 
-[**Quick Start**](#quick-start) | [**11+ Studios**](#studios--capabilities) | [**Architecture**](docs/ARCHITECTURE.md) | [**CLI & MCP**](#cli-rest-api--mcp-server) | [**Contributing**](CONTRIBUTING.md) | [**Changelog**](CHANGELOG.md) | [**Security**](SECURITY.md) | [**AI Index (`llms.txt`)**](llms.txt)
+[**Quick Start**](#quick-start) | [**12 Studios**](#studios--capabilities) | [**Hardware Tiers**](docs/HARDWARE_TIERS.md) | [**Plugins**](docs/PLUGINS.md) | [**Architecture**](docs/ARCHITECTURE.md) | [**CLI & MCP**](#cli-rest-api--mcp-server) | [**Contributing**](CONTRIBUTING.md)
 
 ---
 
@@ -27,8 +27,9 @@ Designed so **small local models (1.5B–8B)** and **frontier cloud LLMs** produ
 | :--- | :--- | :--- |
 | **Documents** | `.docx`, `.pdf` | `python-docx`, `docxtpl`, Typst Swiss Editorial, auto-embedded flow SVGs, `PyMuPDF` + singleton `RapidOCR`, XML/Typst escaping |
 | **Presentations** | `.pptx`, `.html`, `.md` | 12-column Bento grid compiler, native editable charts & shapes, Marp/Slidev decks |
-| **Images & Diagrams** | `.png`, `.svg` | Local Diffusers / ComfyUI / FLUX / Recraft / opt-in Public AI, optical contact shadows, contour vectorization, pure-CPU `DiagramEngine` |
-| **3D & CAD** | `.obj`, `.glb`, `.svg` | `Forma3DAdapter` (`forma-pipe` + multi-primitive OBJ mesh fallback) & `BlenderFreeMoCapBridge` |
+| **Images & Diagrams** | `.png`, `.svg` | 100% open-source local ComfyUI / Diffusers / opt-in Public AI, cinema camera/LoRA presets, `CharacterProfileStore`, `DiagramEngine` + `D2` |
+| **3D & CAD** | `.obj`, `.glb`, `.svg` | `Sculta`/FreeCAD/`Forma3DAdapter`, `Model3DEngine`, lazy `TRELLIS.2` (MIT) & license-flagged `Hunyuan3D` |
+| **Code (Sandboxed)** | `.py`, `.ts`, `.json` | `CodeEngine` (`udiff` patching, AST/delimiter syntax verification, opt-in sandboxed subprocesses) |
 | **Handwriting** | `.pdf`, `.mp4` | Biomechanical pen physics, cursive glyph bank (`letter` / `a4` / `a5`), piped `WhiteboardStrokeAnimator` |
 | **Motion & NLE** | `.mp4`, `.edl`, `.fcpxml` | 5-phase ad director, `SpringMotionEngine`, breath-padded `OneTakeCutter`, Remotion TSX + Manim/MotionCanvas, PySceneDetect, isolated NLE stem bundles |
 | **Social Studio** | `9:16` `.mp4`, `.png`, `.pdf` | `CODE_VELOCITY`, `METRIC_EXPLAINER`, `SPLIT_COMPARISON`, `DOCUMENTARY_BROLL`, `AnimeFramedCompositor`, `DMFunnelGenerator`, Carousels, `RetentionAuditor` |
@@ -78,7 +79,9 @@ print(deck.pptx_path, svg, sheet["file_path"])
 
 ### CLI, REST API & MCP Server
 ```bash
-opengen doctor
+opengen init --dry-run
+opengen doctor --json
+opengen generate "create a diagram of API gateway architecture" --offline --json
 opengen hardware profile
 opengen graph code-query OpenGenClient
 opengen setup-tools --dry-run

@@ -10,6 +10,7 @@ __pycache__/
 /output/
 /outputs/
 /uploads/
+/media/
 *.egg-info/
 /build/
 /dist/
@@ -66,6 +67,8 @@ extracted_*.txt
 motion studio/
 # Scratch / personal root prompt notes & local agent cache
 .gemini/
+.superpowers/
+crates/**/target/
 *IMPLEMENTATION_PROMPT.md
 *kaggle*.txt
 full set up code for kaggle.txt

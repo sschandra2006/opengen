@@ -22,7 +22,7 @@ from opengen.graph.semantic_ranker import OnnxSemanticRanker
 
 ALL_ENGINES = (
     "document", "presentation", "image", "handwriting", "motion",
-    "social", "audio", "ui", "spreadsheet", "model3d", "diagram",
+    "social", "audio", "ui", "spreadsheet", "model3d", "diagram", "code",
 )
 DECAY_GAMMA = 0.85
 MIN_EXPLORATION_EPSILON = 0.25

@@ -13,6 +13,28 @@ from opengen.domain.brand import BrandKitSpec
 class UIEngine:
     """Master generation and validation engine for Web UI, JSX, and Interactive Artifacts."""
 
+    @staticmethod
+    def _tailwind_head_tag(pal: Optional[Dict[str, Any]] = None) -> str:
+        """Emits inline offline CSS under privacy_mode=offline_only; never leaks CDN tags offline."""
+        from opengen.config import is_offline_only
+
+        if is_offline_only():
+            bg = (pal or {}).get("bg", "#090d16")
+            surf = (pal or {}).get("surface", "#131b2e")
+            prim = (pal or {}).get("primary", "#38bdf8")
+            text = (pal or {}).get("text", "#f8fafc")
+            return (
+                "<style>"
+                f"*,*::before,*::after{{box-sizing:border-box}}"
+                f"body{{margin:0;background:{bg};color:{text};font-family:system-ui,-apple-system,sans-serif}}"
+                f"main{{max-width:1200px;margin:0 auto;padding:1.5rem}}"
+                f".bg-card{{background:{surf}}}.text-primary{{color:{prim}}}"
+                f".grid{{display:grid;gap:1.5rem}}@media(min-width:768px){{.md\\:grid-cols-3{{grid-template-columns:repeat(3,1fr)}}}}"
+                f"button{{cursor:pointer;border-radius:.5rem;padding:.5rem 1rem;border:1px solid {prim};background:{prim};color:#090d16;font-weight:600}}"
+                "</style>"
+            )
+        return '<script src="https://cdn.tailwindcss.com"></script>'
+
     @classmethod
     def generate_bento_dashboard(
         cls,
@@ -86,7 +108,7 @@ class UIEngine:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  {cls._tailwind_head_tag(pal)}
   <script>
     tailwind.config = {{
       darkMode: 'class',
@@ -165,7 +187,7 @@ class UIEngine:
         if '<!doctype html>' not in fixed.lower():
             fixed = (
                 f'<!DOCTYPE html><html lang="en" class="dark"><head><meta charset="UTF-8">'
-                f'<title>{title}</title><script src="https://cdn.tailwindcss.com"></script></head>'
+                f'<title>{title}</title>{cls._tailwind_head_tag(pal)}</head>'
                 f'<body class="bg-[{pal["bg"]}] text-[{pal["text"]}]">{fixed}</body></html>'
             )
         return fixed
@@ -335,7 +357,7 @@ class UIEngine:
         wrap = lambda body: (
             f'<!DOCTYPE html><html lang="en" class="dark"><head><meta charset="UTF-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1.0">'
-            f'<title>{title}</title><script src="https://cdn.tailwindcss.com"></script></head>'
+            f'<title>{title}</title>{cls._tailwind_head_tag(pal)}</head>'
             f'<body style="--op-bg:{bg};--op-surf:{surf};--op-prim:{prim}" '
             f'class="min-h-screen bg-[var(--op-bg)] text-slate-100 antialiased p-6 md:p-10">'
             f'{body}</body></html>'

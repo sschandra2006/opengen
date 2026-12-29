@@ -1,7 +1,7 @@
 """
 Model Context Protocol (MCP) Server for OpenGen.
-Exposes 10 agentic tools allowing Claude Desktop, Claude Code, Cursor, and Google Antigravity
-to invoke all 4 generation engines natively over stdio or SSE.
+Exposes OpenGen MCP tools across all studios (document, presentation, image,
+diagram, handwriting, motion, social, audio, ui, spreadsheet, model3d) over stdio or SSE.
 """
 import sys
 import json
@@ -662,6 +662,30 @@ def tool_generate_3d(
     return Forma3DAdapter.build_model(pipe_expr=pipe_expr, output_path=str(run_dir / f"model.{ext}"), export_format=ext)
 
 
+def tool_generate_orizine_atm_3d(
+    input_tier: str = "custom_elevator",
+    output_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Builds the Orizine Print ATM 3D digital twin (.glb/.obj/.stl/All-Views viewer)."""
+    return client.model3d.build_orizine_atm(input_tier=input_tier, output_dir=output_dir)
+
+
+def tool_generate_code(
+    path: str,
+    content: str = "",
+    diff_text: Optional[str] = None,
+    language: str = "python",
+) -> Dict[str, Any]:
+    """Writes or patches syntax-verified code inside an isolated job directory."""
+    from opengen.engines.code.engine import CodeEngine
+
+    _, run_dir = settings.allocate_run_dir("code")
+    eng = CodeEngine(allowed_root=run_dir)
+    if diff_text:
+        return eng.patch_file(path, diff_text, language=language)
+    return eng.write_file(path, content, language=language)
+
+
 def tool_create_carousel(
     topic: str,
     num_slides: int = 5,
@@ -728,6 +752,8 @@ MCP_TOOLS = {
     "generate_ui": tool_generate_ui,
     "generate_spreadsheet": tool_generate_spreadsheet,
     "generate_3d": tool_generate_3d,
+    "generate_code": tool_generate_code,
+    "generate_orizine_atm_3d": tool_generate_orizine_atm_3d,
     "create_carousel": tool_create_carousel,
     "create_thumbnail": tool_create_thumbnail,
     "create_meme": tool_create_meme,

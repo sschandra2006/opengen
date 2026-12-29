@@ -146,3 +146,63 @@ def calculate_token_savings(items: List[CatalogItem]) -> Dict[str, Any]:
         "tokens_saved": saved,
         "reduction_percentage": round((saved / max(1, json_est)) * 100, 1),
     }
+
+
+def encode_toon_table(rows: List[Dict[str, Any]], table_name: str = "rows") -> str:
+    """Encodes uniform dict rows as Token-Oriented Object Notation (for LLM inputs only)."""
+    if not rows:
+        return f"{table_name}[0]{{}}:"
+    headers = list(rows[0].keys())
+    header_line = f"{table_name}[{len(rows)}]{{{','.join(headers)}}}:"
+    body = [
+        "  " + ",".join(str(r.get(h, "")).replace("\n", " ").replace(",", ";") for h in headers)
+        for r in rows
+    ]
+    return "\n".join([header_line] + body)
+
+
+def decode_toon_table(toon_text: str) -> List[Dict[str, str]]:
+    """Losslessly decodes a TOON table header + rows back into a list of dicts."""
+    lines = [ln for ln in toon_text.splitlines() if ln.strip()]
+    if not lines:
+        return []
+    match = re.match(r"^\s*[^\[\s]+\[\d+\]\{([^}]*)\}:\s*$", lines[0])
+    if not match:
+        raise ValueError(f"Invalid TOON header: {lines[0]!r}")
+    headers = [h.strip() for h in match.group(1).split(",") if h.strip()]
+    if not headers:
+        return []
+    out: List[Dict[str, str]] = []
+    for ln in lines[1:]:
+        vals = [v.strip() for v in ln.split(",")]
+        out.append({h: (vals[i] if i < len(vals) else "") for i, h in enumerate(headers)})
+    return out
+
+
+def parse_motion_l1_dsl(raw_dsl: str) -> List[Dict[str, Any]]:
+    """Expands compact 4-field L1 Motion Line-DSL into L2 scene dicts with zero LLM tokens."""
+    scenes: List[Dict[str, Any]] = []
+    for raw_line in _strip_outer_markdown(raw_dsl).splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "|" not in line:
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) < 3:
+            continue
+        role, span, text = parts[0].lower(), parts[1], parts[2]
+        motion = parts[3].lower() if len(parts) > 3 and parts[3] else "fade"
+        span_match = re.match(r"^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$", span)
+        if not span_match:
+            continue
+        start, end = float(span_match.group(1)), float(span_match.group(2))
+        if end <= start:
+            continue
+        scenes.append({
+            "role": role,
+            "start": start,
+            "end": end,
+            "duration": round(end - start, 3),
+            "text": text,
+            "motion": motion,
+        })
+    return scenes

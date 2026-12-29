@@ -54,5 +54,6 @@ def test_provider_manager_injects_exemplar_and_zero_cost_for_local():
     assert report.model_used == "ollama/qwen3:4b"
     assert report.cost_usd == 0.0
     assert report.local_operations_count == 1
-    assert fake_litellm.completion.call_args.kwargs.get("format") == "json"
+    fmt = fake_litellm.completion.call_args.kwargs.get("format")
+    assert fmt == "json" or (isinstance(fmt, dict) and fmt.get("type") == "object" and fmt.get("title") == "TinyOut")
     assert fake_litellm.completion.call_args.kwargs.get("keep_alive") == "0s"

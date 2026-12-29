@@ -84,14 +84,16 @@ class LocalDiffusersAdapter(AbstractImageProvider):
         w, h, _, _ = hardware_governor.get_image_plan(raw_w, raw_h)
 
         logger.info(f"Generating local image with prompt: {request.prompt[:80]}... ({w}x{h})")
-        is_turbo = "turbo" in self.model_id.lower()
+        low_id = self.model_id.lower()
+        is_turbo = "turbo" in low_id or "lightning" in low_id
+        is_anime = any(k in low_id for k in ("illustrious", "noobai", "pony", "anime", "anything"))
         default_steps = 3 if is_turbo else 20
         try:
             env_steps = int(os.getenv("OPENGEN_LOCAL_TURBO_STEPS", str(default_steps)))
         except ValueError:
             env_steps = default_steps
         num_steps = max(1, min(6, env_steps)) if is_turbo else default_steps
-        guidance = 0.0 if is_turbo else 7.0
+        guidance = 0.0 if is_turbo else (6.5 if is_anime else 7.0)
 
         generator_kwargs = {
             "prompt": request.prompt,

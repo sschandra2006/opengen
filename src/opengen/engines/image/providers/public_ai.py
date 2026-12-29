@@ -38,9 +38,10 @@ class PublicAIDiffusionAdapter(AbstractImageProvider):
         seed = request.seed if request.seed is not None else random.randint(1, 999999)
         clean_prompt = request.prompt.strip()
 
-        # 1. Attempt public diffusion generation ONLY when explicitly opted-in (privacy guard)
+        # 1. Attempt public diffusion generation ONLY when explicitly opted-in and not offline_only
         import os
-        if os.environ.get("OPENGEN_ALLOW_PUBLIC_AI") == "1":
+        from opengen.config import is_offline_only
+        if not is_offline_only() and os.environ.get("OPENGEN_ALLOW_PUBLIC_AI") == "1":
             try:
                 encoded_prompt = urllib.parse.quote(clean_prompt)
                 url = f"{self.endpoint_template.format(prompt=encoded_prompt)}?width={w}&height={h}&nologo=true&seed={seed}&model=flux"

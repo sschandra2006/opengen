@@ -108,7 +108,11 @@ class CapabilityMatrix:
         discovered_ollama = DynamicModelCatalog.probe_ollama(inspect_details=True) if ollama_models else []
         binaries = {
             name: (ToolchainBootstrapper.resolve_binary(name) is not None)
-            for name in ("ffmpeg", "ffprobe", "typst", "d2", "bun", "node", "libreoffice", "soffice", "blender", "forma", "manim", "vtracer", "remotion")
+            for name in (
+                "ffmpeg", "ffprobe", "typst", "d2", "bun", "node", "libreoffice", "soffice",
+                "blender", "forma", "sculta", "hullyeah", "bonedry", "jolteon", "freecadcmd",
+                "manim", "vtracer", "remotion",
+            )
         }
         packages = {
             "torch_cuda": _has_cuda(),

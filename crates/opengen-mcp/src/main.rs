@@ -104,6 +104,48 @@ pub fn handle_jsonrpc_local_or_native(req: &Value) -> Option<Value> {
     }
 }
 
+const MINIMAL_TOOLS: &[&str] = &[
+    "generate_document", "generate_presentation", "generate_image",
+    "generate_diagram", "generate_audio", "generate_ui",
+    "generate_spreadsheet", "generate_code", "audit_prose_native",
+];
+const DOCS_TOOLS: &[&str] = &[
+    "generate_document", "generate_presentation", "generate_spreadsheet",
+    "generate_diagram", "generate_handwriting", "audit_prose_native", "humanize_prose_native",
+];
+const MEDIA_TOOLS: &[&str] = &[
+    "generate_image", "edit_image", "generate_diagram", "generate_audio",
+    "generate_video", "generate_reels", "create_carousel", "create_thumbnail", "create_meme",
+];
+const CODE_TOOLS: &[&str] = &[
+    "generate_code", "generate_ui", "generate_diagram", "query_codebase_graph_native",
+    "audit_prose_native",
+];
+
+pub fn filter_tools_list(resp: &Value, profile: &str) -> Value {
+    let prof = profile.trim().to_lowercase();
+    let allow: Option<&[&str]> = match prof.as_str() {
+        "minimal" => Some(MINIMAL_TOOLS),
+        "docs" => Some(DOCS_TOOLS),
+        "media" => Some(MEDIA_TOOLS),
+        "code" => Some(CODE_TOOLS),
+        _ => None,
+    };
+    let Some(allowed) = allow else {
+        return resp.clone();
+    };
+    let mut out = resp.clone();
+    if let Some(tools) = out.pointer_mut("/result/tools").and_then(|v| v.as_array_mut()) {
+        tools.retain(|t| {
+            t.get("name")
+                .and_then(|n| n.as_str())
+                .map(|name| allowed.contains(&name))
+                .unwrap_or(false)
+        });
+    }
+    out
+}
+
 fn main() {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -144,7 +186,16 @@ fn main() {
 
         if let Some(w) = worker.as_mut() {
             if let Ok(Some(resp_line)) = w.forward(trimmed) {
-                let _ = writeln!(out, "{resp_line}");
+                let is_tools_list = req.get("method").and_then(|v| v.as_str()) == Some("tools/list");
+                let final_line = if is_tools_list {
+                    let profile = env::var("OPENGEN_MCP_PROFILE").unwrap_or_else(|_| "full".to_string());
+                    serde_json::from_str::<Value>(&resp_line)
+                        .map(|v| filter_tools_list(&v, &profile).to_string())
+                        .unwrap_or(resp_line)
+                } else {
+                    resp_line
+                };
+                let _ = writeln!(out, "{final_line}");
                 let _ = out.flush();
             }
         }
@@ -170,5 +221,27 @@ mod tests {
         let hum_resp = handle_jsonrpc_local_or_native(&hum_req).expect("native fast path");
         let txt = hum_resp["result"]["content"][0]["text"].as_str().unwrap();
         assert!(!txt.to_lowercase().contains("delve"));
+    }
+
+    #[test]
+    fn test_filter_tools_list_minimal_vs_full() {
+        let mut tools = Vec::new();
+        for name in [
+            "generate_document", "generate_presentation", "generate_image",
+            "generate_diagram", "generate_audio", "generate_ui",
+            "generate_spreadsheet", "generate_code", "generate_3d",
+            "create_meme", "create_carousel", "create_thumbnail",
+            "generate_handwriting", "generate_video", "generate_reels",
+            "audit_prose_native",
+        ] {
+            tools.push(json!({ "name": name, "description": "tool" }));
+        }
+        let resp = json!({ "jsonrpc": "2.0", "id": 3, "result": { "tools": tools } });
+        let minimal = filter_tools_list(&resp, "minimal");
+        let min_len = minimal["result"]["tools"].as_array().unwrap().len();
+        assert!(min_len > 0 && min_len <= 10, "minimal profile must expose <=10 tools, got {min_len}");
+
+        let full = filter_tools_list(&resp, "full");
+        assert_eq!(full["result"]["tools"].as_array().unwrap().len(), 16);
     }
 }

@@ -1993,6 +1993,56 @@ class SpreadsheetsClient:
         return {"job_id": job_id, **res}
 
 
+class Model3DClient:
+    """SDK client for OpenGen 3D Visualization Engine (.glb/.obj/.stl/All-Views Viewer)."""
+
+    def __init__(self, parent: "OpenGenClient"):
+        self.parent = parent
+
+    def build_orizine_atm(
+        self,
+        input_tier: str = "custom_elevator",
+        output_dir: Optional[Union[str, Path]] = None,
+        export_viewer: bool = True,
+    ) -> Dict[str, Any]:
+        """Builds the exact Orizine Print ATM 3D digital twin and All-Views viewer."""
+        from opengen.engines.model3d.engine import Model3DEngine
+
+        job_id, run_dir = settings.allocate_run_dir("model3d")
+        target_dir = Path(output_dir).resolve() if output_dir else run_dir
+        res = Model3DEngine.build_orizine_atm(
+            output_dir=target_dir,
+            input_tier=input_tier,
+            export_viewer=export_viewer,
+        )
+        self.parent._record_completed_job(
+            job_id=job_id,
+            engine="model3d",
+            run_dir=run_dir,
+            artifacts={"glb": res["glb_path"], "stl": res["stl_path"], "manifest": res["manifest_path"]},
+            telemetry={"total_cost_usd": 0.0, "hardness_passed": res["hardness_validation"]["passed"]},
+        )
+        return {"job_id": job_id, **res}
+
+    def build_quick_glb(
+        self,
+        label: str,
+        output_path: Optional[Union[str, Path]] = None,
+        size_mm: Tuple[float, float, float] = (400.0, 400.0, 400.0),
+    ) -> Dict[str, Any]:
+        """Builds a single hard-surface beveled .glb asset."""
+        from opengen.engines.model3d.engine import Model3DEngine
+
+        job_id, run_dir = settings.allocate_run_dir("model3d")
+        out = Path(output_path).resolve() if output_path else (run_dir / "part.glb")
+        res = Model3DEngine.build_quick_glb(label=label, output_path=out, size_mm=size_mm)
+        self.parent._record_completed_job(
+            job_id=job_id, engine="model3d", run_dir=run_dir,
+            artifacts={"glb": res["file_path"]}, telemetry={"total_cost_usd": 0.0},
+        )
+        return {"job_id": job_id, **res}
+
+
 class OpenGenClient:
     """
     Main entry point for the OpenGen Python SDK.
@@ -2025,6 +2075,7 @@ class OpenGenClient:
         self.graph = GraphClient(self)
         self.search = SearchClient(self)
         self.spreadsheets = SpreadsheetsClient(self)
+        self.model3d = Model3DClient(self)
 
     @property
     def job_store(self) -> "JobStore":

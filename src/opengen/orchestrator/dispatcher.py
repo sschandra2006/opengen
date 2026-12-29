@@ -70,6 +70,8 @@ class EngineDispatcher:
                 return self._execute_3d(tool_call_id, arguments)
             elif tool_name == "generate_spreadsheet":
                 return self._execute_spreadsheet(tool_call_id, arguments)
+            elif tool_name == "generate_code":
+                return self._execute_code(tool_call_id, arguments)
             else:
                 return ToolExecutionResult(
                     tool_call_id=tool_call_id,
@@ -382,4 +384,26 @@ class EngineDispatcher:
             files=[{"type": res["format"], "path": res["file_path"], "size": v_ss.file_size_bytes}] if v_ss.is_valid else [],
             error=v_ss.error_message if not v_ss.is_valid else None,
             message=f"Generated {res['format'].upper()} workbook '{validated.title}'.",
+        )
+
+    def _execute_code(self, tool_call_id: str, args: Dict[str, Any]) -> ToolExecutionResult:
+        from opengen.config import settings
+        from opengen.engines.code.engine import CodeEngine
+
+        _, run_dir = settings.allocate_run_dir("code")
+        engine = CodeEngine(allowed_root=run_dir)
+        rel_path = str(args.get("path", "snippet.py"))
+        lang = str(args.get("language", "python"))
+        if args.get("diff_text"):
+            res = engine.patch_file(rel_path, str(args["diff_text"]), language=lang)
+        else:
+            res = engine.write_file(rel_path, str(args.get("content", "")), language=lang)
+        fp = res["file_path"]
+        v_code = OutputValidator.validate_file(fp)
+        return ToolExecutionResult(
+            tool_call_id=tool_call_id, tool_name="generate_code",
+            success=v_code.is_valid, engine="code",
+            files=[{"type": lang, "path": fp, "size": v_code.file_size_bytes}] if v_code.is_valid else [],
+            error=v_code.error_message if not v_code.is_valid else None,
+            message=f"Wrote syntax-verified {lang} file '{rel_path}'.",
         )

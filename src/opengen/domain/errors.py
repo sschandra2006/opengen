@@ -33,3 +33,8 @@ class MappingAmbiguityError(OpenGenError):
 class LayoutValidationError(OpenGenError):
     """Raised when generated document/presentation fails visual formatting constraints."""
     pass
+
+
+class MissingBackendError(OpenGenError):
+    """Raised under strict_no_placeholder when a required local engine backend is missing."""
+    pass

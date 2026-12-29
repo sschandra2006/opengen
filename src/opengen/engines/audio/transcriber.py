@@ -32,6 +32,13 @@ class LocalAudioTranscriber:
             raise FileNotFoundError(f"Media file not found for transcription: {src}")
 
         if not cls.is_available():
+            from opengen.config import is_strict_no_placeholder
+            from opengen.domain.errors import MissingBackendError
+
+            if is_strict_no_placeholder():
+                raise MissingBackendError(
+                    "Local transcription backend `faster-whisper` is not installed. Run `opengen init` or `pip install opengen[media]`."
+                )
             return {
                 "full_text": "",
                 "segments": [],

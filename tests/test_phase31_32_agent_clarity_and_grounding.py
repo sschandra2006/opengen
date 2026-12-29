@@ -46,6 +46,7 @@ def test_web_grounding_enriches_client_and_mcp_image_prompts(tmp_path):
         return buf.getvalue(), "image/png", 0.0
 
     with (
+        patch.dict("os.environ", {"OPENGEN_ALLOW_PUBLIC_AI": "1"}),
         patch("opengen.search.retriever.live_web_retriever.ground_topic", return_value=mock_report),
         patch("opengen.hardware.governor.hardware_governor.get_capabilities", return_value={"packages": {}, "services": {}}),
         patch("opengen.engines.image.providers.local_comfy.LocalComfyUIAdapter.is_available", return_value=False),
