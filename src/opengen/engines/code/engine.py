@@ -1,6 +1,7 @@
 """Dedicated sandboxed CodeEngine (11th studio): path-guarded writes, udiff patches, syntax & opt-in tests."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -16,7 +17,14 @@ class CodeEngine:
         self.allowed_root = Path(allowed_root or Path.cwd()).resolve()
 
     def _safe_path(self, rel_or_abs: str | Path) -> Path:
-        raw = Path(rel_or_abs)
+        raw_str = str(rel_or_abs)
+        if "\x00" in raw_str:
+            raise ValueError(f"Path '{rel_or_abs}' contains null byte")
+        # Normalize backslashes so Windows-style traversal ('..\\..\\etc\\passwd') fails on POSIX too.
+        normalized = raw_str.replace("\\", "/")
+        if os.name != "nt" and len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha():
+            raise ValueError(f"Path '{rel_or_abs}' escapes outside allowed_root '{self.allowed_root}'")
+        raw = Path(normalized)
         target = (raw if raw.is_absolute() else (self.allowed_root / raw)).resolve()
         if not target.is_relative_to(self.allowed_root):
             raise ValueError(f"Path '{rel_or_abs}' escapes outside allowed_root '{self.allowed_root}'")
