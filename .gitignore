@@ -65,6 +65,7 @@ huggingface/
 extracted_*.txt
 *.ir.json
 motion studio/
+/year/
 # Scratch / personal root prompt notes & local agent cache
 .gemini/
 .superpowers/

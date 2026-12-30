@@ -173,3 +173,15 @@ class BlenderFreeMoCapBridge:
             "script_path": str(bpy_script),
             "plan": plan,
         }
+
+    @classmethod
+    def render_three_pass_scene(
+        cls,
+        scene_config: Dict[str, Any],
+        work_dir: str,
+        timeout_sec: int = 300,
+    ) -> Dict[str, Any]:
+        """Delegates to Phase 51 headless Blender 3-pass QA renderer (final/clay/wireframe)."""
+        from opengen.engines.motion.blender_scenes import run_blender_scene
+
+        return run_blender_scene(scene_config=scene_config, work_dir=work_dir, timeout_sec=timeout_sec)

@@ -114,3 +114,21 @@ class ShadercnPostProcessor:
             res.save(str(output_path))
 
         return res
+
+    @classmethod
+    def render_vfx_study(
+        cls,
+        study_name: str,
+        width: int = 256,
+        height: int = 256,
+        time_sec: float = 0.5,
+    ) -> dict:
+        """Executes runnable Phase 51 procedural VFX shaders (e.g. raymarched_fire, procedural_noise)."""
+        from opengen.engines.image import vfx_studies
+
+        if study_name == "raymarched_fire":
+            return vfx_studies.render_raymarched_fire_frame(width=width, height=height, time_sec=time_sec)
+        if study_name == "procedural_noise":
+            field = vfx_studies.fbm_noise_2d(width=width, height=height, seed=int(time_sec * 100) + 7)
+            return {"backend": "numpy_fbm", "frame": (field * 255.0).clip(0, 255).astype(np.uint8)}
+        raise ValueError(f"Unsupported runnable study: {study_name!r}. Known: {sorted(vfx_studies.VFX_STUDY_CATALOG)}")

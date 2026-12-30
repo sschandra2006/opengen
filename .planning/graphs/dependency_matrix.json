@@ -218,6 +218,12 @@
     "opengen.engines.audio.engine",
     "opengen.engines.audio.timing"
   ],
+  "src/opengen/engines/audio/acestep_adapter.py": [
+    "__future__",
+    "importlib.util",
+    "opengen.domain.errors",
+    "pathlib"
+  ],
   "src/opengen/engines/audio/chatterbox_adapter.py": [
     "__future__",
     "logging",
@@ -259,6 +265,13 @@
     "pathlib",
     "typing",
     "wave"
+  ],
+  "src/opengen/engines/audio/qwen3_tts_adapter.py": [
+    "__future__",
+    "importlib.util",
+    "opengen.domain.errors",
+    "pathlib",
+    "typing"
   ],
   "src/opengen/engines/audio/sfx_engine/__init__.py": [
     "opengen.engines.audio.sfx_engine.action_detector",
@@ -422,6 +435,38 @@
     "pathlib",
     "typing"
   ],
+  "src/opengen/engines/code/__init__.py": [
+    "opengen.engines.code.engine",
+    "opengen.engines.code.patcher",
+    "opengen.engines.code.sandbox",
+    "opengen.engines.code.verifier"
+  ],
+  "src/opengen/engines/code/engine.py": [
+    "__future__",
+    "opengen.engines.code.patcher",
+    "opengen.engines.code.sandbox",
+    "opengen.engines.code.verifier",
+    "os",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/code/patcher.py": [
+    "__future__",
+    "re",
+    "typing"
+  ],
+  "src/opengen/engines/code/sandbox.py": [
+    "__future__",
+    "pathlib",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/code/verifier.py": [
+    "__future__",
+    "ast",
+    "json",
+    "typing"
+  ],
   "src/opengen/engines/document/__init__.py": [
     "opengen.engines.document.docx_populator",
     "opengen.engines.document.engine",
@@ -535,6 +580,13 @@
     "pathlib",
     "pydantic",
     "re",
+    "typing"
+  ],
+  "src/opengen/engines/document/reference/mineru_adapter.py": [
+    "__future__",
+    "importlib.util",
+    "opengen.domain.errors",
+    "pathlib",
     "typing"
   ],
   "src/opengen/engines/document/reference/ocr_extractor.py": [
@@ -727,6 +779,18 @@
     "opengen.cache.disk_store",
     "typing"
   ],
+  "src/opengen/engines/image/character_store.py": [
+    "__future__",
+    "dataclasses",
+    "json",
+    "opengen.config",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/image/comfy_presets.py": [
+    "__future__",
+    "typing"
+  ],
   "src/opengen/engines/image/compositor.py": [
     "PIL",
     "io",
@@ -752,16 +816,35 @@
     "opengen.engines.image.optical_director",
     "opengen.engines.image.providers.local_comfy",
     "opengen.engines.image.providers.local_diffusers",
-    "opengen.engines.image.providers.openai_dalle",
     "opengen.engines.image.providers.public_ai",
-    "opengen.engines.image.providers.recraft_vector",
-    "opengen.engines.image.providers.together_flux",
     "opengen.engines.image.shadow_synthesizer",
     "opengen.engines.image.vectorizer",
     "opengen.hardware.governor",
     "pathlib",
     "shutil",
     "typing"
+  ],
+  "src/opengen/engines/image/geo_terrain.py": [
+    "PIL",
+    "__future__",
+    "io",
+    "math",
+    "numpy",
+    "pathlib",
+    "typing",
+    "urllib.request"
+  ],
+  "src/opengen/engines/image/google_3dtiles.py": [
+    "__future__",
+    "json",
+    "math",
+    "os",
+    "pathlib",
+    "re",
+    "struct",
+    "typing",
+    "urllib.parse",
+    "urllib.request"
   ],
   "src/opengen/engines/image/line_art.py": [
     "PIL",
@@ -788,6 +871,15 @@
   "src/opengen/engines/image/optical_director.py": [
     "opengen.domain.brand",
     "typing"
+  ],
+  "src/opengen/engines/image/osm_context.py": [
+    "__future__",
+    "json",
+    "math",
+    "pathlib",
+    "typing",
+    "urllib.parse",
+    "urllib.request"
   ],
   "src/opengen/engines/image/providers/base.py": [
     "abc",
@@ -878,12 +970,109 @@
     "pathlib",
     "typing"
   ],
+  "src/opengen/engines/image/vfx_studies.py": [
+    "__future__",
+    "math",
+    "numpy",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/__init__.py": [
+    "opengen.engines.model3d.adapters",
+    "opengen.engines.model3d.diagram_bridge",
+    "opengen.engines.model3d.engine",
+    "opengen.engines.model3d.glb_exporter",
+    "opengen.engines.model3d.orizine_atm",
+    "opengen.engines.model3d.specs",
+    "opengen.engines.model3d.viewer"
+  ],
+  "src/opengen/engines/model3d/adapters.py": [
+    "__future__",
+    "json",
+    "opengen.engines.model3d.geometry",
+    "opengen.engines.model3d.specs",
+    "opengen.hardware.bootstrap",
+    "opengen.hardware.capabilities",
+    "pathlib",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/diagram_bridge.py": [
+    "__future__",
+    "html",
+    "opengen.engines.image.diagram_engine",
+    "opengen.engines.model3d.specs",
+    "opengen.engines.ui.design_worlds",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/engine.py": [
+    "__future__",
+    "opengen.engines.model3d.adapters",
+    "opengen.engines.model3d.diagram_bridge",
+    "opengen.engines.model3d.glb_exporter",
+    "opengen.engines.model3d.orizine_atm",
+    "opengen.engines.model3d.specs",
+    "opengen.engines.model3d.viewer",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/geometry.py": [
+    "__future__",
+    "math",
+    "numpy",
+    "opengen.engines.model3d.specs",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/glb_exporter.py": [
+    "__future__",
+    "json",
+    "numpy",
+    "opengen.engines.model3d.geometry",
+    "opengen.engines.model3d.specs",
+    "pathlib",
+    "struct",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/hardware_parts.py": [
+    "__future__",
+    "opengen.engines.model3d.specs",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/neural_mesh_adapter.py": [
+    "__future__",
+    "importlib.util",
+    "opengen.domain.errors",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/orizine_atm.py": [
+    "__future__",
+    "opengen.engines.model3d.hardware_parts",
+    "opengen.engines.model3d.specs",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/specs.py": [
+    "__future__",
+    "dataclasses",
+    "typing"
+  ],
+  "src/opengen/engines/model3d/viewer.py": [
+    "__future__",
+    "base64",
+    "json",
+    "pathlib"
+  ],
   "src/opengen/engines/motion/__init__.py": [
     "opengen.engines.motion.ad_critic",
     "opengen.engines.motion.ad_director",
     "opengen.engines.motion.adapter",
+    "opengen.engines.motion.beat_sync",
+    "opengen.engines.motion.blender_scenes",
+    "opengen.engines.motion.blender_travel_reel",
     "opengen.engines.motion.engine",
     "opengen.engines.motion.footage_auditor",
+    "opengen.engines.motion.fusion_comp_builder",
+    "opengen.engines.motion.geo_timeline",
     "opengen.engines.motion.models",
     "opengen.engines.motion.smart_reframer",
     "opengen.engines.motion.sound_designer",
@@ -907,6 +1096,30 @@
     "os",
     "pathlib",
     "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/beat_sync.py": [
+    "__future__",
+    "numpy",
+    "pathlib",
+    "shutil",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/blender_scenes.py": [
+    "PIL",
+    "__future__",
+    "json",
+    "pathlib",
+    "subprocess",
+    "typing"
+  ],
+  "src/opengen/engines/motion/blender_travel_reel.py": [
+    "__future__",
+    "dataclasses",
+    "json",
+    "pathlib",
     "subprocess",
     "typing"
   ],
@@ -950,6 +1163,26 @@
   "src/opengen/engines/motion/footage_auditor.py": [
     "opengen.engines.motion.models",
     "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/fusion_comp_builder.py": [
+    "__future__",
+    "html",
+    "math",
+    "pathlib",
+    "typing"
+  ],
+  "src/opengen/engines/motion/geo_timeline.py": [
+    "PIL",
+    "__future__",
+    "cv2",
+    "dataclasses",
+    "datetime",
+    "json",
+    "math",
+    "numpy",
+    "pathlib",
+    "re",
     "typing"
   ],
   "src/opengen/engines/motion/local_vision_tagger.py": [
@@ -1397,6 +1630,12 @@
     "stat",
     "typing"
   ],
+  "src/opengen/hardware/budget.py": [
+    "__future__",
+    "dataclasses",
+    "opengen.hardware.models",
+    "typing"
+  ],
   "src/opengen/hardware/capabilities.py": [
     "__future__",
     "functools",
@@ -1437,6 +1676,18 @@
   "src/opengen/hardware/models.py": [
     "enum",
     "pydantic",
+    "typing"
+  ],
+  "src/opengen/hardware/setup_wizard.py": [
+    "__future__",
+    "dataclasses",
+    "datetime",
+    "json",
+    "opengen.hardware.auditor",
+    "opengen.hardware.budget",
+    "opengen.hardware.classifier",
+    "pathlib",
+    "shutil",
     "typing"
   ],
   "src/opengen/hardware/token_budgeter.py": [
@@ -1515,6 +1766,17 @@
   "src/opengen/providers/__init__.py": [
     "opengen.providers.manager",
     "opengen.providers.registry"
+  ],
+  "src/opengen/providers/catalog.py": [
+    "__future__",
+    "dataclasses",
+    "importlib.metadata",
+    "typing"
+  ],
+  "src/opengen/providers/constrained.py": [
+    "__future__",
+    "pydantic",
+    "typing"
   ],
   "src/opengen/providers/discovery.py": [
     "__future__",

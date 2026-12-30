@@ -120,7 +120,20 @@ class UniversalVideoFactory:
                 j_cut_sec=float(payload.get("j_cut_sec", 0.3)),
             )
 
-        # 7. Remaining Archetypes fallback cleanly to safe-zone compositor
+        # 7. Map Recap 3D — Clean Reel Format (strict_no_text, music_only, max_duration_sec guard)
+        elif fmt == VisualFormatType.MAP_RECAP_3D:
+            return self._render_map_recap_3d(
+                source_video_path=source_video_path,
+                output_mp4_path=output_mp4_path,
+                duration=float(duration or payload.get("duration") or 38.0),
+                max_duration_sec=float(payload.get("max_duration_sec", 40.0)),
+                music_track_path=music_track_path,
+                music_only=bool(payload.get("music_only", True)),
+                strict_no_text=bool(payload.get("strict_no_text", True)),
+                intro_title=str(payload.get("intro_title") if payload.get("intro_title") is not None else (title_hook or "2026")),
+            )
+
+        # 8. Remaining Archetypes fallback cleanly to safe-zone compositor
         else:
             return self.human_compositor.render_safezone_reel(
                 speaker_video_path=source_video_path,
@@ -265,3 +278,81 @@ class UniversalVideoFactory:
         img.save(str(overlay_png), "PNG")
         ken_burns = f"zoompan=z='min(zoom+0.0012,1.12)':d=1:s=1080x1920,fade=t=in:st=0:d={min(0.5, max(0.1, j_cut_sec))}"
         return cls._overlay_png_on_video(chosen_src, overlay_png, output_mp4_path, duration, extra_vf=ken_burns)
+
+    @staticmethod
+    def build_map_recap_ffmpeg_cmd(
+        source_video_path: str,
+        output_mp4_path: str,
+        duration: float,
+        max_duration_sec: float = 40.0,
+        music_track_path: Optional[str] = None,
+        music_only: bool = True,
+        ffmpeg_bin: str = "ffmpeg",
+        exact_frames: Optional[int] = None,
+        fade_out_sec: float = 0.72,
+    ) -> List[str]:
+        """Builds a clean vertical 9:16 FFmpeg command (zero SFX/voice, single music track, exact frames)."""
+        capped = max(1.0, min(float(duration), float(max_duration_sec)))
+        fo = max(0.05, min(float(fade_out_sec), capped * 0.5))
+        fade_out_st = max(0.0, capped - fo)
+        vf = (
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+            f"fade=t=out:st={fade_out_st:.3f}:d={fo:.3f}"
+        )
+        tail_dur = ["-frames:v", str(int(exact_frames))] if exact_frames else ["-t", f"{capped:.3f}"]
+        cmd = [ffmpeg_bin, "-y", "-i", source_video_path]
+        if music_track_path and Path(music_track_path).exists():
+            cmd.extend(["-i", music_track_path] if exact_frames else ["-stream_loop", "-1", "-i", music_track_path])
+            cmd.extend([
+                "-vf", vf,
+                "-af", f"afade=t=in:st=0:d=0.25,afade=t=out:st={fade_out_st:.3f}:d={fo:.3f},loudnorm=I=-14:TP=-1.5:LRA=11",
+                "-map", "0:v:0", "-map", "1:a:0",
+                "-c:v", "libx264", "-preset", "slow" if exact_frames else "fast",
+                "-crf", "17" if exact_frames else "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", *tail_dur, output_mp4_path,
+            ])
+        else:
+            cmd.extend(["-vf", vf, "-map", "0:v:0"])
+            if music_only:
+                cmd.append("-an")
+            cmd.extend([
+                "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart", *tail_dur, output_mp4_path,
+            ])
+        return cmd
+
+    @classmethod
+    def _render_map_recap_3d(
+        cls,
+        source_video_path: str,
+        output_mp4_path: str,
+        duration: float = 38.0,
+        max_duration_sec: float = 40.0,
+        music_track_path: Optional[str] = None,
+        music_only: bool = True,
+        strict_no_text: bool = True,
+        intro_title: str = "2026",
+    ) -> str:
+        import shutil, subprocess
+        if duration > max_duration_sec:
+            raise ValueError(f"MAP_RECAP_3D duration {duration:.1f}s exceeds max_duration_sec={max_duration_sec:.1f}s")
+        _ = (strict_no_text, intro_title)  # Enforced upstream by Blender/Fusion scene builder
+        out = Path(output_mp4_path).resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if ffmpeg_bin and Path(source_video_path).exists():
+            cmd = cls.build_map_recap_ffmpeg_cmd(
+                source_video_path=source_video_path,
+                output_mp4_path=str(out),
+                duration=duration,
+                max_duration_sec=max_duration_sec,
+                music_track_path=music_track_path,
+                music_only=music_only,
+                ffmpeg_bin=ffmpeg_bin,
+            )
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            if res.returncode == 0 and out.exists():
+                return str(out)
+        if Path(source_video_path).exists() and not out.exists():
+            shutil.copy2(source_video_path, str(out))
+        return str(out)

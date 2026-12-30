@@ -182,3 +182,9 @@
 - [x] Added `CharacterProfileStore`, Open-Higgsfield `comfy_presets.py`, `LocalDiffusersAdapter` anime CFG fix, MIT-default `ExplainerBridges` (`Remotion` opt-in), and lazy adapters (`Qwen3TTSAdapter`, `ACEStepAdapter`, `MinerUAdapter`, `NeuralMeshAdapter`)
 - [x] Added sandboxed `CodeEngine` (11th studio, `udiff` patching, AST/delimiter `verify_syntax`, opt-in subprocess timeout) + unified `opengen generate` CLI
 - [x] Added `test_provider_conformance.py`, `test_fuzz_invariants.py`, resumable `scripts/soak_runner.py`, `docs/HARDWARE_TIERS.md`, `docs/PLUGINS.md`, and Docker `cpu`/`cuda`/`rocm` profiles
+
+## Phases 53–56: `v6` Travel Reel Promotion (Geo Honesty, Beat-Sync, Blender Builder & CLI) [COMPLETE]
+- [x] **Phase 53:** Added key-safe `src/opengen/engines/image/google_3dtiles.py` (ECEF->ENU, OBB distance, GLB copyright + photogrammetry detection), removed dead `CARTO_DARK_URL` + added optional `smooth_sigma` in `geo_terrain.py`, and added `tagged_height_ratio` / `recommended_scale_z` in `osm_context.py`
+- [x] **Phase 54:** Added `src/opengen/engines/motion/beat_sync.py` (NumPy onset/BPM detector + multi-act EQ loop builder at `-14 LUFS`) and upgraded `UniversalVideoFactory.build_map_recap_ffmpeg_cmd` with exact `-frames:v`, `fade_out_sec`, and `+faststart`
+- [x] **Phase 55:** Fixed missing `forward_axis="Y", up_axis="Z"` in `blender_scenes.py`, added `frame_range` resume + `build_qa_grid_sheet`, and created parameterized `src/opengen/engines/motion/blender_travel_reel.py` (animated roads/rails, `BLENDED` Domain Expansion dome, `90°` Reel #1 tunnel + `View Z` fade, `map_circle_logo` finale, auto-attribution)
+- [x] **Phase 56:** Replaced hardcoded 2026 trips & dead flags in `opengen motion travel-reel` with `--trips-json`, `--music`, `--render`, `--frame-range`, `--logo`, `--signature`, and `--export-fcpxml`; added `tests/test_phase53`–`test_phase55`

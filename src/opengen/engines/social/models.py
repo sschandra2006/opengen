@@ -100,6 +100,7 @@ class VisualFormatType(str, Enum):
     DOCUMENTARY_BROLL = "documentary_broll"       # Paper tear, collage, archival zooms
     SPLIT_COMPARISON = "split_comparison"         # 50/50 vertical or top-bottom reaction
     TWEET_AURA = "tweet_aura"                     # 3-tier Twitter card with verified badge
+    MAP_RECAP_3D = "map_recap_3d"                 # 3D real DEM/OSM map + upright photo field (music-only optional)
 
 
 class PillStyleSpec(BaseModel):

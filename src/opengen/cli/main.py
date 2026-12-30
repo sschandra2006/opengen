@@ -549,6 +549,98 @@ def motion_from_template(
     console.print(f"Duration: [yellow]{res.duration}s[/yellow] | Critic Score: [green]{res.critic_score}/100[/green]")
 
 
+@motion_app.command("travel-reel")
+def motion_travel_reel(
+    timeline_json: Path = typer.Argument(..., help="Path to Google Maps Timeline.json"),
+    photos_dir: Path = typer.Argument(..., help="Folder containing trip JPG photos"),
+    work_dir: Path = typer.Option(Path("travel_work"), "--work-dir", "-w", help="Output workspace directory"),
+    trips_json: Optional[Path] = typer.Option(None, "--trips-json", help="JSON array of trip windows (id, label, start_date, end_date, accent_hex, hero_count, mood)"),
+    music: Optional[Path] = typer.Option(None, "--music", "-m", help="Single music track path (loops cleanly via beat_sync)"),
+    passes: int = typer.Option(3, "--passes", help="Number of EQ-styled music loop passes"),
+    max_duration: float = typer.Option(40.0, "--max-duration", help="Maximum reel length in seconds"),
+    curate_only: bool = typer.Option(False, "--curate-only", help="Only curate neat photos & build contact sheet"),
+    render: str = typer.Option("none", "--render", help="Blender render mode: none | qa | full"),
+    frame_range: Optional[str] = typer.Option(None, "--frame-range", help="Optional partial range START-END for fast resume"),
+    logo: Optional[Path] = typer.Option(None, "--logo", help="Optional circular RGBA center logo PNG"),
+    signature: Optional[str] = typer.Option(None, "--signature", help="Optional metallic gold finale signature text"),
+    export_fcpxml: bool = typer.Option(True, "--export-fcpxml/--no-fcpxml", help="Emit DaVinci Resolve FCPXML timeline"),
+):
+    """Curates privacy-safe trip photos, builds beat-synced music & Blender 3D / Fusion travel reel assets."""
+    import json
+    from opengen.engines.motion.geo_timeline import TripWindow, build_trip_manifest
+    from opengen.engines.motion.fusion_comp_builder import build_fusion_photo_comp, build_resolve_fcpxml
+    from opengen.engines.motion.beat_sync import build_multi_act_music_loop
+    from opengen.engines.motion.blender_travel_reel import TravelReelSpec, TravelStopSpec, compile_travel_reel_bpy, run_travel_reel_blender
+
+    if trips_json and trips_json.exists():
+        raw_trips = json.loads(trips_json.read_text(encoding="utf-8"))
+        trips = [TripWindow(**t) for t in raw_trips]
+    else:
+        trips = [
+            TripWindow("trip01", "Trip 01", "2026-01-01", "2026-04-30", accent_hex="#f5b942", hero_count=12, mood="dawn"),
+            TripWindow("trip02", "Trip 02", "2026-05-01", "2026-08-31", accent_hex="#38c9f2", hero_count=12, mood="dusk"),
+            TripWindow("trip03", "Trip 03", "2026-09-01", "2026-12-31", accent_hex="#f462a6", hero_count=16, mood="golden_coast"),
+        ]
+
+    manifest = build_trip_manifest(timeline_json, photos_dir, trips, work_dir)
+    console.print(f"[bold green]Curated {manifest['total_curated_photos']} neat photos[/bold green] -> {manifest['manifest_path']}")
+    if manifest.get("contact_sheet_path"):
+        console.print(f"Contact sheet: [cyan]{manifest['contact_sheet_path']}[/cyan]")
+    if curate_only:
+        return
+
+    music_out: Optional[Path] = None
+    target_sec = max(4.0, min(float(max_duration), 39.67))
+    if music and music.exists():
+        m_info = build_multi_act_music_loop(music, work_dir / "music_beat_synced.m4a", passes=passes, target_sec=target_sec)
+        music_out = Path(m_info["audio_path"])
+        console.print(f"Beat-synced audio: [cyan]{music_out}[/cyan] ({m_info['duration_sec']:.2f}s, ~{m_info['bpm']:.1f} BPM)")
+
+    comp_dir = work_dir / "davinci"
+    for t in manifest["trips"]:
+        p_list = [p.get("proxy_path") or p["source_path"] for p in t.get("photos", [])]
+        if p_list:
+            comp = build_fusion_photo_comp(p_list, comp_dir / f"{t['trip_id']}.comp", duration_sec=6.0)
+            console.print(f"Fusion comp: [cyan]{comp['comp_path']}[/cyan] ({comp['lane_count']} lanes)")
+
+    fr_pair = None
+    if frame_range and "-" in frame_range:
+        a, b = frame_range.split("-", 1)
+        fr_pair = (int(a), int(b))
+    stops = [
+        TravelStopSpec(
+            t["trip_id"], t.get("label", t["trip_id"]),
+            vehicle=("car" if i == 0 else ("bus" if i == 1 else "train")),
+            track_style=("asphalt_road" if i == 0 else ("highway" if i == 1 else "railway_track")),
+        )
+        for i, t in enumerate(manifest["trips"])
+    ]
+    spec = TravelReelSpec(
+        bundle_json=manifest["manifest_path"],
+        output_dir=str(work_dir),
+        stops=stops,
+        total_frames=int(round(target_sec * 30)),
+        logo_path=str(logo) if logo else None,
+        signature_text=signature,
+        frame_range=fr_pair,
+    )
+    if render in ("qa", "full"):
+        b_res = run_travel_reel_blender(spec, work_dir, render_mode=render)
+        console.print(f"Blender ({render}): [cyan]{b_res.get('script_path')}[/cyan] rendered={b_res.get('rendered')}")
+    else:
+        b_res = compile_travel_reel_bpy(spec, work_dir / "travel_reel.bpy.py")
+        console.print(f"Compiled Blender script: [cyan]{b_res['script_path']}[/cyan]")
+
+    if export_fcpxml:
+        fcpxml = build_resolve_fcpxml(
+            clips=[{"path": str(work_dir / "travel_reel_final.mp4"), "duration_sec": target_sec, "name": "Travel_Reel"}],
+            output_fcpxml_path=comp_dir / "travel_reel.fcpxml",
+            project_name="OpenGen_Travel_Reel",
+            music_path=str(music_out) if music_out else None,
+        )
+        console.print(f"DaVinci FCPXML: [cyan]{fcpxml['fcpxml_path']}[/cyan]")
+
+
 # -------------------------------------------------------------------------
 # Cross-Studio: Creative Critic CLI Commands
 # -------------------------------------------------------------------------
